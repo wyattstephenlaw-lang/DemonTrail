@@ -21,13 +21,6 @@
 		]
 	},
 	"settings": {
-		"theme": {
-			"type": "string",
-			"name": "Map theme",
-			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean, Candy or Space. Open a trail map again to see it.",
-			"default": "Mountain",
-			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy", "Space"]
-		},
 		"unlock-all": {
 			"type": "bool",
 			"name": "Unlock every level",
@@ -74,19 +67,8 @@
 		"hold-to-change": {
 			"type": "bool",
 			"name": "Hold a level to change it",
-			"description": "Holding a level on the map for a moment opens the menu to reroll, make it easier or harder, or skip it (on a computer, right-click always works). Turn this off if you scroll with long presses.",
+			"description": "Holding a level on the map for a moment opens the menu to reroll or skip it (on a computer, right-click always works). Turn this off if you scroll with long presses.",
 			"default": true
-		},
-		"change-step": {
-			"type": "int",
-			"name": "How much easier or harder",
-			"description": "How big a step 'Easier' and 'Harder' take when you change a level. 1 is a small step, 5 is a big one.",
-			"default": 2,
-			"min": 1,
-			"max": 5,
-			"control": {
-				"slider": true
-			}
 		},
 		"your-trail-length": {
 			"type": "int",

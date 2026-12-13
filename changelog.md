@@ -8,7 +8,9 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Custom Trail has a real "Choose" screen:** search by name or ID, or browse by stars or demon tier, and pick the goal without leaving the mod.
 - Cleaner buttons: no more overlapping rows of buttons, thinner borders, a tidier Startpos button.
 - Share and import trails, saved trails, settings and a settings button on the main page and every map.
-- Right-click (or hold) a stop for a small menu: Reroll, Easier, Harder, Skip.
+- Right-click (or hold) a stop for a small menu: **Reroll** or **Skip**. Skipping passes the level, so the next one opens and your marker moves on.
+- **One mountain, completely redone:** the sky changes as you climb (sunny, then sunset, then a starry night with a moon and an aurora), with a sea of clouds under the island and hazy mountain ranges in the distance. The other map themes are gone.
+- **New rank names:** Fire, Ice, Poison, Shadow, Lava, Earth, Blood, Metal, Light, Soul, Void, Cosmos and Eternity, and a big rank-up animation (also shown once when you first get the mod).
 - A smaller castle, and the stray white lines on the mountain are gone.
 - The scan is gentler on Geometry Dash's servers (fixes getting rate limited).
 

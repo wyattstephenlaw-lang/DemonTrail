@@ -2,6 +2,7 @@
 #include "Deco.hpp"
 #include "Draw.hpp"
 #include "Popups.hpp"
+#include "RankUp.hpp"
 #include "Saved.hpp"
 #include "Scan.hpp"
 #include "Scenery.hpp"
@@ -426,6 +427,15 @@ namespace {
 
             int idx = earned ? ui::rankIndex(level) : 0;
             auto tint = earned ? ui::rankColorFor(idx) : ccColor3B{150, 156, 170};
+
+            // the first time you have a tier, the rank animation shows it off once
+            if (earned && !Mod::get()->getSavedValue<bool>("welcome.rankShown", false)) {
+                Mod::get()->setSavedValue<bool>("welcome.rankShown", true);
+                Ref<HubLayer> self = this;
+                timer::after(0.8f, [self, idx]() {
+                    if (self->getParent()) rankup::show(idx, "", true);
+                });
+            }
             this->paintMedal(tint, earned);
             fit(m_medalNumber, std::to_string(idx + 1), 0.8f, 40.f);
             fit(m_rankName, ui::rankName(idx), 0.62f, 190.f);
@@ -1310,7 +1320,7 @@ namespace {
 
             // your rank
             float top = cy + panelH / 2.f;
-            std::string rankText = level > 0.0 ? ui::rankName(mine) : std::string("Beginner");
+            std::string rankText = level > 0.0 ? ui::rankName(mine) : ui::rankName(0);
             auto head = ui::fitLabel(rankText, "bigFont.fnt", 0.6f, rightW - 24.f);
             if (level > 0.0) head->setColor(ui::tierColor(level));
             head->setPosition({rx, top - 20.f});
@@ -1333,7 +1343,7 @@ namespace {
                 tips.push_back("Beat any rated level in GD to get your first rank.");
                 tips.push_back("Press Your Trail to get a path of levels to climb.");
             } else if (mine + 1 >= count) {
-                tips.push_back("You are at the very top. Legend!");
+                tips.push_back("You are at the very top. Eternity!");
             } else {
                 double goal = ui::rankFrom(mine + 1);
                 double aim = goal + 1.0;

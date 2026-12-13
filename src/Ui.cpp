@@ -266,19 +266,19 @@ namespace {
     struct Rank { double from; char const* name; };
     // The ranks, from the bottom up. `from` is where the rank starts on the scale in Types.hpp.
     Rank const kRanks[] = {
-        {0.0, "Beginner"},
-        {2.0, "Easy Levels"},
-        {4.0, "Hard Levels"},
-        {6.0, "Harder Levels"},
-        {8.0, "Insane Levels"},
-        {10.0, "Easy Demon"},
-        {16.0, "Medium Demon"},
-        {21.0, "Hard Demon"},
-        {26.0, "Insane Demon"},
-        {31.0, "Extreme Demon"},
-        {36.0, "Top Extreme"},
-        {41.0, "Elite"},
-        {46.0, "Legend"},
+        {0.0, "Fire"},
+        {2.0, "Ice"},
+        {4.0, "Poison"},
+        {6.0, "Shadow"},
+        {8.0, "Lava"},
+        {10.0, "Earth"},
+        {16.0, "Blood"},
+        {21.0, "Metal"},
+        {26.0, "Light"},
+        {31.0, "Soul"},
+        {36.0, "Void"},
+        {41.0, "Cosmos"},
+        {46.0, "Eternity"},
     };
 }
 
@@ -391,7 +391,20 @@ void ui::openSettings() {
 }
 
 ccColor3B ui::rankColorFor(int index) {
-    double from = ui::rankFrom(index);
-    double to = index + 1 < ui::rankCount() ? ui::rankFrom(index + 1) : levelscale::kHighest;
-    return ui::tierColor(from + (to - from) * 0.5);
+    static ccColor3B const colors[] = {
+        {255, 128, 40},   // Fire
+        {120, 216, 255},  // Ice
+        {132, 224, 60},   // Poison
+        {150, 96, 220},   // Shadow
+        {255, 84, 40},    // Lava
+        {176, 124, 70},   // Earth
+        {214, 36, 60},    // Blood
+        {170, 184, 204},  // Metal
+        {255, 240, 130},  // Light
+        {80, 232, 220},   // Soul
+        {120, 70, 230},   // Void
+        {90, 140, 255},   // Cosmos
+        {255, 206, 70},   // Eternity
+    };
+    return colors[std::clamp(index, 0, static_cast<int>(std::size(colors)) - 1)];
 }

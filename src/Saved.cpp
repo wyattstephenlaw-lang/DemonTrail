@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 using namespace geode::prelude;
@@ -254,4 +255,28 @@ std::optional<Trail> saved::parseCode(std::string const& text) {
     }
     if (trail.levels.size() < 2 || trail.levels.size() > 160) return std::nullopt;
     return trail;
+}
+
+namespace {
+    std::set<int> loadSkipped() {
+        std::set<int> out;
+        std::istringstream in(Mod::get()->getSavedValue<std::string>("skipped.ids", ""));
+        std::string part;
+        while (std::getline(in, part, ',')) {
+            try { out.insert(std::stoi(part)); } catch (...) {}
+        }
+        return out;
+    }
+}
+
+bool saved::isSkipped(int levelId) {
+    return loadSkipped().contains(levelId);
+}
+
+void saved::skip(int levelId) {
+    auto ids = loadSkipped();
+    ids.insert(levelId);
+    std::string text;
+    for (int id : ids) text += std::to_string(id) + ",";
+    Mod::get()->setSavedValue<std::string>("skipped.ids", text);
 }

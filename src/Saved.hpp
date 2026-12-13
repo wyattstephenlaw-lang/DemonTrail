@@ -32,6 +32,10 @@ std::optional<Trail> parseCode(std::string const& text);
 int lastSeen(Trail const& trail);
 void setLastSeen(Trail const& trail, int count);
 
+// Levels you chose to skip on a trail map: they count as passed, so the next level opens.
+bool isSkipped(int levelId);
+void skip(int levelId);
+
 // Remember a trail that was just opened, so its levels get the Startpos button on their page.
 void remember(Trail const& trail);
 

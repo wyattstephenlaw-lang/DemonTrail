@@ -175,33 +175,8 @@ namespace {
 
         void paintSky() {
             float W = m_W, Hc = m_Hc;
-            scenery::sky(m_world, W, Hc, -30);
-            scenery::sun(m_world, ccp(W * 0.8f, Hc - 78.f), 1.f, -29);
-            auto const& th = scenery::theme();
-
-            // night: stars all over the sky
-            if (th.stars) {
-                int stars = static_cast<int>(Hc / 6.f);
-                for (int i = 0; i < stars; i++) {
-                    auto star = CCSprite::create("fx_glow.png"_spr);
-                    if (!star) break;
-                    star->setPosition({W * noise(i, 301), m_baseY + 20.f + (Hc - m_baseY - 20.f) * noise(i, 302)});
-                    star->setScale(0.05f + 0.09f * noise(i, 303));
-                    star->setColor({220, 232, 255});
-                    star->setOpacity(210);
-                    star->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
-                    m_world->addChild(star, -28);
-                    if (flag("ambient-effects")) {
-                        float t = 0.8f + noise(i, 304) * 1.4f;
-                        star->runAction(CCRepeatForever::create(CCSequence::create(
-                            CCDelayTime::create(noise(i, 305) * 2.f), CCFadeTo::create(t, 60), CCFadeTo::create(t, 220), nullptr)));
-                    }
-                }
-            }
-
-            // the ground far below the island (sea, lava, dunes or cream) and the sky art of the theme
-            themeart::ground(m_world, W, m_baseY, flag("ambient-effects"));
-            themeart::sky(m_world, W, Hc, m_baseY, flag("ambient-effects"));
+            // the sky changes as you climb: sunny at the foot, sunset in the middle, night with stars at the summit
+            themeart::climbSky(m_world, W, Hc, m_baseY, m_peak.y, flag("ambient-effects"));
 
             // far away: little islands floating about (behind the mountain, so they stay small and out of the way)
             int count = 3 + static_cast<int>(Hc / 420.f);
@@ -303,7 +278,6 @@ namespace {
             // the outline once more over the snow, so the top edge stays bold
             strokeLine(art, {ccp(sl, snowY), m_peak, ccp(sr, snowY)}, 2.0f, col(0, 0, 0));
             }
-            themeart::mountain(m_world, m_left, m_right, m_peak, baseY, static_cast<int>(m_trail.levels.size()));
 
             // trees on the lower slopes: the furthest first, so the nearest overlap them
             auto decor = CCDrawNode::create();
@@ -391,12 +365,13 @@ namespace {
         void paintAmbient() {
             float W = m_W, Hc = m_Hc, cx = W / 2.f;
             float skyBottom = m_baseY + 60.f;
+            float cloudTop = m_baseY + (m_peak.y - m_baseY) * 0.62f; // above this the sky is dark, so no clouds
 
             bool amb = flag("ambient-effects");
 
             // cartoon clouds far behind the mountain
             for (int i = 0; amb && i < 4; i++) {
-                float y = skyBottom + (Hc - skyBottom - 100.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.7f) / 4.f;
+                float y = skyBottom + (cloudTop - skyBottom) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.7f) / 4.f;
                 auto cloud = scenery::cloud(0.9f + CCRANDOM_0_1() * 0.7f, 0.35f);
                 m_world->addChild(cloud, -19);
                 this->drift(cloud, y, 4.f + CCRANDOM_0_1() * 4.f, CCRANDOM_0_1() * W, 90.f);
@@ -408,9 +383,9 @@ namespace {
                 this->drift(cloud, m_baseY - 30.f - 60.f * static_cast<float>(i), 7.f + CCRANDOM_0_1() * 4.f, CCRANDOM_0_1() * W, 100.f);
             }
             // thin clouds drifting in front of the mountain, but behind the stops
-            int nearClouds = std::max(3, static_cast<int>(Hc / 260.f));
+            int nearClouds = std::max(3, static_cast<int>((cloudTop - skyBottom) / 260.f));
             for (int i = 0; amb && i < nearClouds; i++) {
-                float y = skyBottom + 80.f + (Hc - skyBottom - 200.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.6f) / static_cast<float>(nearClouds);
+                float y = skyBottom + 80.f + std::max(60.f, cloudTop - skyBottom - 120.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.6f) / static_cast<float>(nearClouds);
                 this->makeSoftCloud(y, 0.9f + CCRANDOM_0_1() * 0.7f, 95, 3, 6.f + CCRANDOM_0_1() * 7.f, CCRANDOM_0_1() * W);
             }
 
@@ -464,7 +439,6 @@ namespace {
                     nullptr)));
             }
 
-            themeart::ambient(m_world, W, Hc, m_baseY, m_peak, m_baseHalf);
 
             // a glow around the summit
             if (auto aura = fx("fx_glow.png"_spr, {m_peak.x, m_peak.y + kCastleLift}, 2.6f, scenery::theme().sunGlow, 80, -6)) {
@@ -718,7 +692,7 @@ namespace {
         bool init(Trail trail) {
             if (!CCLayer::init()) return false;
             m_trail = std::move(trail);
-            scenery::applyTheme(Mod::get()->getSettingValue<std::string>("theme"));
+            scenery::applyTheme("Mountain");
             this->setKeypadEnabled(true);
 #ifdef GEODE_IS_DESKTOP
             this->setMouseEnabled(true);
@@ -737,11 +711,15 @@ namespace {
             // what is beaten, and how far you have got
             auto gsm = GameStatsManager::sharedState();
             m_beaten.assign(n, false);
-            for (int i = 0; i < n; i++) m_beaten[i] = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
+            int beatenCount = 0;
+            for (int i = 0; i < n; i++) {
+                bool real = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
+                if (real) beatenCount++;
+                m_beaten[i] = real || saved::isSkipped(m_trail.levels[i].id); // skipped levels count as passed
+            }
             m_current = 0;
             while (m_current < n && m_beaten[m_current]) m_current++;
             m_unlockAll = Mod::get()->getSettingValue<bool>("unlock-all");
-            int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
 
             // the shape of the mountain: it stands on a floating island, with sky below it
             float stepY = 36.f;
@@ -1235,7 +1213,7 @@ namespace {
             m_optionsFor = -1;
         }
 
-        // a small menu that pops up just above the level: reroll it, make it easier or harder, or skip it
+        // a small menu that pops up just above the level: reroll it, or skip it
         void openOptions(int index) {
             int n = static_cast<int>(m_trail.levels.size());
             if (index < 0 || index >= n || m_busyChange) return;
@@ -1256,10 +1234,10 @@ namespace {
             m_selected = -1;
 
             struct Item { char const* text; int action; char const* sprite; };
-            std::vector<Item> items = {{"Reroll", 0, "GJ_button_01.png"}, {"Easier", 1, "GJ_button_04.png"}, {"Harder", 2, "GJ_button_06.png"}};
-            if (n > 3) items.push_back({"Skip", 3, "GJ_button_02.png"});
+            std::vector<Item> items = {{"Reroll", 0, "GJ_button_01.png"}, {"Skip", 3, "GJ_button_02.png"}};
+            (void)n;
 
-            float bw = 56.f, bh = 22.f, gap = 6.f;
+            float bw = 66.f, bh = 24.f, gap = 8.f;
             float inner = bw * static_cast<float>(items.size()) + gap * static_cast<float>(items.size() - 1);
             float w = std::max(inner + 20.f, 170.f), h = 62.f;
 
@@ -1335,16 +1313,16 @@ namespace {
             if (index < 0 || index >= n - 1) return;
 
             if (action == 3) {
-                Trail updated = m_trail;
-                updated.levels.erase(updated.levels.begin() + index);
-                this->changeTo(std::move(updated), index);
+                // skipping passes the level: the marker moves on to the next one
+                saved::skip(m_trail.levels[index].id);
+                this->refreshProgress();
                 return;
             }
 
             // how much easier or harder: about two stops' worth on the climb
             double cur = m_trail.levels[index].rating;
             double z = levelscale::stretch(cur);
-            double step = static_cast<double>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("change-step"), 1, 5));
+            double step = 2.0;
             double lo, hi;
             if (action == 1) {
                 lo = levelscale::unstretch(z - step);
@@ -1466,14 +1444,19 @@ namespace {
             int n = static_cast<int>(m_trail.levels.size());
             auto gsm = GameStatsManager::sharedState();
             std::vector<bool> now(n, false);
-            for (int i = 0; i < n; i++) now[i] = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
+            int realBeaten = 0;
+            for (int i = 0; i < n; i++) {
+                bool real = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
+                if (real) realBeaten++;
+                now[i] = real || saved::isSkipped(m_trail.levels[i].id);
+            }
             if (now == m_beaten) return;
             m_beaten = now;
 
             int cur = 0;
             while (cur < n && m_beaten[cur]) cur++;
             int before = m_current;
-            int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
+            int beatenCount = realBeaten;
             if (m_bar.node) ui::setBar(m_bar, static_cast<float>(beatenCount) / static_cast<float>(std::max(1, n)));
             if (m_sub) {
                 m_sub->setString(fmt::format("{} / {} beaten   {} to {}", beatenCount, n,

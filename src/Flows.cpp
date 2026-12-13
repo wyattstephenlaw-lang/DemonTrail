@@ -75,7 +75,7 @@ namespace {
         if (Mod::get()->getSavedValue<int>("yours.builtLength", 0) != wanted) return false;
         for (size_t i = 0; i < t.levels.size(); i++) {
             auto const& l = t.levels[i];
-            bool done = gsm && gsm->hasCompletedOnlineLevel(l.id);
+            bool done = (gsm && gsm->hasCompletedOnlineLevel(l.id)) || saved::isSkipped(l.id);
             if (done) continue;
             // the first level you haven't beaten: is it still a sensible next step?
             double z = levelscale::stretch(l.rating);
