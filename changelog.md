@@ -1,3 +1,7 @@
+# v1.4.3
+
+- The Rank screen now recommends a **next level to beat**: a rated level a little above your current level that you haven't beaten, picked from the best-liked ones. "Open level" takes you to it in GD, and "Another" gives you a different one
+
 # v1.4.2
 
 - Custom Trail: a **Choose Level** button opens GD's search, where the level buttons say "Choose". The level you choose becomes the goal of the trail (typing a level ID still works)

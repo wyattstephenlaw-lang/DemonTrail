@@ -5,6 +5,7 @@
 #include "Saved.hpp"
 #include "Scan.hpp"
 #include "Scenery.hpp"
+#include "Builder.hpp"
 #include "Choose.hpp"
 #include "Timer.hpp"
 #include "Ui.hpp"
@@ -1059,6 +1060,13 @@ namespace {
 
     class RanksLayer : public CCLayer {
     protected:
+        CCNode* m_next = nullptr;
+        float m_top = 0.f, m_rx = 0.f, m_rightW = 0.f;
+        double m_aim = 2.0;
+        std::vector<int> m_beatenIds, m_shown;
+        int m_current = 0;
+        int m_ticket = 0;
+
         bool init() override {
             if (!CCLayer::init()) return false;
             this->setKeypadEnabled(true);
@@ -1177,8 +1185,6 @@ namespace {
                 } else {
                     tips.push_back(fmt::format("Beat some harder levels, around {} and up.", ui::tierShort(aim)));
                 }
-                tips.push_back("Easier levels won't pull your rank down. Only your hardest ones count.");
-                tips.push_back("Press Your Trail for levels picked just for you.");
             }
             float y = top - 78.f;
             for (auto const& line : tips) {
@@ -1188,28 +1194,86 @@ namespace {
                 y -= 17.f;
             }
 
-            // what counts right now
-            auto hard = CCLabelBMFont::create("YOUR HARDEST LEVELS", "goldFont.fnt");
-            hard->setScale(0.4f);
-            hard->setPosition({rx, y - 6.f});
-            this->addChild(hard, 2);
-            std::sort(beaten.begin(), beaten.end(), [](scan::Beaten const& a, scan::Beaten const& b) { return a.rating > b.rating; });
-            int shown = static_cast<int>(std::min<size_t>(beaten.size(), 3));
-            y -= 22.f;
-            for (int i = 0; i < shown; i++) {
-                auto name = ui::fitLabel(beaten[i].name.empty() ? fmt::format("Level {}", beaten[i].id) : beaten[i].name,
-                    "bigFont.fnt", 0.3f, 150.f);
-                name->setAnchorPoint({0.f, 0.5f});
-                name->setPosition({rx - rightW / 2.f + 16.f, y});
-                this->addChild(name, 2);
-                auto rate = CCLabelBMFont::create(ui::tierShort(beaten[i].rating).c_str(), "goldFont.fnt");
-                rate->setScale(0.34f);
-                rate->setColor(ui::tierColor(beaten[i].rating));
-                rate->setAnchorPoint({1.f, 0.5f});
-                rate->setPosition({rx + rightW / 2.f - 14.f, y});
-                this->addChild(rate, 2);
-                y -= 15.f;
+            // a level to beat next
+            m_top = top;
+            m_rx = rx;
+            m_rightW = rightW;
+            m_aim = level > 0.0 ? level + 1.5 : levelscale::kLowest;
+            m_aim = std::clamp(m_aim, levelscale::kLowest, levelscale::kHighest);
+            m_beatenIds.clear();
+            for (auto const& b : beaten) if (b.id > 0) m_beatenIds.push_back(b.id);
+            this->findNext();
+        }
+
+        // ---- the recommended level
+
+        void clearNext() {
+            if (m_next) m_next->removeFromParent();
+            m_next = CCNode::create();
+            this->addChild(m_next, 3);
+        }
+
+        void findNext() {
+            this->clearNext();
+            auto head = CCLabelBMFont::create("NEXT LEVEL TO BEAT", "goldFont.fnt");
+            head->setScale(0.45f);
+            head->setPosition({m_rx, m_top - 126.f});
+            m_next->addChild(head);
+            auto wait = CCLabelBMFont::create("Finding one for you...", "chatFont.fnt");
+            wait->setScale(0.8f);
+            wait->setPosition({m_rx, m_top - 150.f});
+            m_next->addChild(wait);
+
+            // never one you have beaten, and not one that was just shown
+            std::vector<int> avoid = m_beatenIds;
+            avoid.insert(avoid.end(), m_shown.begin(), m_shown.end());
+            builder::avoidNext(std::move(avoid));
+            Ref<RanksLayer> self = this;
+            int ticket = ++m_ticket;
+            builder::ladder(m_aim, m_aim, 1, std::nullopt, "Next level",
+                [self, ticket](bool ok, Trail trail, std::string) {
+                    if (!self->getParent() || ticket != self->m_ticket) return;
+                    self->showNext(ok && !trail.levels.empty() ? &trail.levels.front() : nullptr);
+                });
+        }
+
+        void showNext(TrailLevel const* lvl) {
+            this->clearNext();
+            auto head = CCLabelBMFont::create("NEXT LEVEL TO BEAT", "goldFont.fnt");
+            head->setScale(0.45f);
+            head->setPosition({m_rx, m_top - 126.f});
+            m_next->addChild(head);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            m_next->addChild(menu);
+
+            if (!lvl) {
+                auto fail = ui::fitLabel("Couldn't find one right now. Check your internet and try again.", "chatFont.fnt", 0.8f, m_rightW - 30.f);
+                fail->setPosition({m_rx, m_top - 150.f});
+                m_next->addChild(fail);
+                auto again = ui::textButton("Try again", 90, this, menu_selector(RanksLayer::onAnother), "GJ_button_01.png", 0.55f, 24.f);
+                again->setPosition({m_rx, m_top - 186.f});
+                menu->addChild(again);
+                return;
             }
+            m_current = lvl->id;
+            m_shown.push_back(lvl->id);
+
+            auto name = ui::fitLabel(lvl->name, "bigFont.fnt", 0.5f, m_rightW - 30.f);
+            name->setPosition({m_rx, m_top - 148.f});
+            m_next->addChild(name);
+            auto info = ui::fitLabel(fmt::format("by {}  -  {}", lvl->creator, ui::tierText(lvl->rating)), "chatFont.fnt", 0.8f, m_rightW - 30.f);
+            info->setColor(ui::tierColor(lvl->rating));
+            info->setPosition({m_rx, m_top - 166.f});
+            m_next->addChild(info);
+
+            auto open = ui::textButton("Open level", 110, this, menu_selector(RanksLayer::onOpenNext), "GJ_button_01.png", 0.6f, 26.f);
+            open->setPosition({m_rx - 62.f, m_top - 200.f});
+            menu->addChild(open);
+            auto another = ui::textButton("Another", 90, this, menu_selector(RanksLayer::onAnother), "GJ_button_04.png", 0.6f, 26.f);
+            another->setPosition({m_rx + 66.f, m_top - 200.f});
+            menu->addChild(another);
         }
 
     public:
@@ -1223,6 +1287,10 @@ namespace {
             return nullptr;
         }
 
+        void onOpenNext(CCObject*) {
+            if (m_current > 0) ui::openLevelSearch(std::to_string(m_current));
+        }
+        void onAnother(CCObject*) { this->findNext(); }
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
     };
