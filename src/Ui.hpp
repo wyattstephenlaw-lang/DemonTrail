@@ -20,6 +20,10 @@ CCMenuItemSpriteExtra* textButton(
 cocos2d::CCNode* greenButton(char const* label, char const* iconFile, cocos2d::CCSize size,
                              float fit = 0.98f, float dropFraction = 0.f);
 
+// A gear button that opens this mod's settings (a plain "Settings" button if the gear picture is missing).
+cocos2d::CCMenuItemSpriteExtra* settingsButton(cocos2d::CCObject* target, cocos2d::SEL_MenuHandler selector, float scale = 0.6f);
+void openSettings();
+
 // GD-style screen frame: coloured background, the two corner pieces.
 void addFrame(cocos2d::CCLayer* layer);
 

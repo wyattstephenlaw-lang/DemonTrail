@@ -3,6 +3,7 @@
 #include "GdFetch.hpp"
 #include "Timer.hpp"
 #include <Geode/ui/Notification.hpp>
+#include <Geode/ui/GeodeUI.hpp>
 #include <algorithm>
 #include <cmath>
 
@@ -330,4 +331,19 @@ void ui::setBar(Bar& bar, float fraction) {
     }
     bar.fill->setVisible(true);
     bar.fill->setTextureRect({0.f, 0.f, bar.texture.width * fraction, bar.texture.height});
+}
+
+CCMenuItemSpriteExtra* ui::settingsButton(CCObject* target, SEL_MenuHandler selector, float scale) {
+    CCSprite* spr = nullptr;
+    for (auto name : {"GJ_optionsBtn02_001.png", "GJ_optionsBtn_001.png"}) {
+        spr = CCSprite::createWithSpriteFrameName(name);
+        if (spr) break;
+    }
+    if (!spr) return ui::textButton("Settings", 70, target, selector, "GJ_button_04.png", 0.55f, 24.f);
+    spr->setScale(scale);
+    return CCMenuItemSpriteExtra::create(spr, target, selector);
+}
+
+void ui::openSettings() {
+    geode::openSettingsPopup(Mod::get());
 }

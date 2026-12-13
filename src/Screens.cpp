@@ -250,10 +250,15 @@ namespace {
         fill(nearPeaks, 1.0f, draw::col(12, 28, 70), draw::col(52, 96, 190, 150), -7);
     }
 
+    CCScale9Sprite* panel(CCSize size, GLubyte opacity);
+
     class HubLayer : public CCLayer {
     protected:
-        CCLabelBMFont* m_info = nullptr;
-        CCLabelBMFont* m_info2 = nullptr;
+        CCLabelBMFont* m_rankName = nullptr;
+        CCLabelBMFont* m_rankCount = nullptr;
+        CCLabelBMFont* m_levelLine = nullptr;
+        CCLabelBMFont* m_nextLine = nullptr;
+        ui::Bar m_rankBar;
         bool m_busy = false;
 
         bool init() override {
@@ -263,52 +268,93 @@ namespace {
             paintHubScene(this, size);
             ui::addBackButton(this, menu_selector(HubLayer::onBack));
 
+            // the settings gear, top right
+            auto topMenu = CCMenu::create();
+            topMenu->setPosition({0.f, 0.f});
+            topMenu->setZOrder(5);
+            auto gear = ui::settingsButton(this, menu_selector(HubLayer::onSettings), 0.62f);
+            gear->setPosition({size.width - 26.f, size.height - 25.f});
+            topMenu->addChild(gear);
+            this->addChild(topMenu);
+
             auto title = CCLabelBMFont::create("Level Trails", "bigFont.fnt");
-            title->setScale(0.9f);
-            title->setPosition({size.width / 2.f, size.height - 32.f});
-            this->addChild(title);
+            title->setScale(0.8f);
+            title->setPosition({size.width / 2.f, size.height - 25.f});
+            this->addChild(title, 2);
 
-            m_info = CCLabelBMFont::create("", "goldFont.fnt");
-            m_info->setScale(0.6f);
-            m_info->setPosition({size.width / 2.f, size.height - 60.f});
-            this->addChild(m_info);
+            // who you are: your rank, and how far it is to the next one
+            float cardW = std::min(380.f, size.width - 130.f), cardH = 64.f;
+            float cardY = size.height - 80.f;
+            float left = size.width / 2.f - cardW / 2.f;
+            auto card = panel({cardW, cardH}, 140);
+            card->setPosition({size.width / 2.f, cardY});
+            this->addChild(card, 1);
 
-            m_info2 = CCLabelBMFont::create("", "chatFont.fnt");
-            m_info2->setScale(0.8f);
-            m_info2->setPosition({size.width / 2.f, size.height - 76.f});
-            this->addChild(m_info2);
+            m_rankName = CCLabelBMFont::create("", "bigFont.fnt");
+            m_rankName->setAnchorPoint({0.f, 0.5f});
+            m_rankName->setPosition({left + 16.f, cardY + 16.f});
+            this->addChild(m_rankName, 2);
 
-            // five tiles in a row
-            float gap = 7.f;
-            CCSize tile = {std::min(96.f, (size.width - 28.f - 4.f * gap) / 5.f), 92.f};
+            m_rankCount = CCLabelBMFont::create("", "goldFont.fnt");
+            m_rankCount->setAnchorPoint({1.f, 0.5f});
+            m_rankCount->setScale(0.42f);
+            m_rankCount->setPosition({left + cardW - 14.f, cardY + 17.f});
+            this->addChild(m_rankCount, 2);
+
+            m_levelLine = CCLabelBMFont::create("", "chatFont.fnt");
+            m_levelLine->setAnchorPoint({0.f, 0.5f});
+            m_levelLine->setScale(0.72f);
+            m_levelLine->setColor({225, 232, 245});
+            m_levelLine->setPosition({left + 16.f, cardY - 2.f});
+            this->addChild(m_levelLine, 2);
+
+            float barW = cardW - 150.f;
+            m_rankBar = ui::makeBar(barW, {255, 200, 60});
+            m_rankBar.node->setPosition({left + 16.f, cardY - 23.f});
+            this->addChild(m_rankBar.node, 2);
+
+            m_nextLine = CCLabelBMFont::create("", "goldFont.fnt");
+            m_nextLine->setAnchorPoint({0.f, 0.5f});
+            m_nextLine->setScale(0.4f);
+            m_nextLine->setPosition({left + 16.f + barW + 10.f, cardY - 21.f});
+            this->addChild(m_nextLine, 2);
+
+            // five tiles in a row, each with a line saying what it does
+            float gap = 8.f;
+            CCSize tile = {std::min(98.f, (size.width - 28.f - 4.f * gap) / 5.f), 94.f};
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
-            this->addChild(menu);
+            this->addChild(menu, 3);
 
-            struct Def { char const* name; char const* icon; SEL_MenuHandler handler; };
+            struct Def { char const* name; char const* icon; char const* hint; SEL_MenuHandler handler; };
             Def defs[5] = {
-                {"Your Trail", "icon_trail.png", menu_selector(HubLayer::onYour)},
-                {"Custom Trail", "icon_custom.png", menu_selector(HubLayer::onCustom)},
-                {"Saved Trails", "icon_saved.png", menu_selector(HubLayer::onSaved)},
-                {"Stats", "icon_stats.png", menu_selector(HubLayer::onStats)},
-                {"Rank", "icon_ranks.png", menu_selector(HubLayer::onRanks)},
+                {"Your Trail", "icon_trail.png", "Climb to your next rank", menu_selector(HubLayer::onYour)},
+                {"Custom Trail", "icon_custom.png", "Pick the goal level", menu_selector(HubLayer::onCustom)},
+                {"Saved Trails", "icon_saved.png", "Keep and share trails", menu_selector(HubLayer::onSaved)},
+                {"Stats", "icon_stats.png", "Your levels and scan", menu_selector(HubLayer::onStats)},
+                {"Rank", "icon_ranks.png", "Your rank and next goal", menu_selector(HubLayer::onRanks)},
             };
             float total = 5.f * tile.width + 4.f * gap;
             float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
-            float y = size.height / 2.f - 14.f;
+            float y = size.height / 2.f - 40.f;
             for (int i = 0; i < 5; i++) {
+                float x = x0 + static_cast<float>(i) * (tile.width + gap);
                 auto node = ui::greenButton(defs[i].name, defs[i].icon, tile);
                 auto item = CCMenuItemSpriteExtra::create(node, this, defs[i].handler);
-                item->setPosition({x0 + i * (tile.width + gap), y});
+                item->setPosition({x, y});
                 menu->addChild(item);
+                auto hint = ui::fitLabel(defs[i].hint, "chatFont.fnt", 0.62f, tile.width + gap - 4.f);
+                hint->setColor({190, 206, 236});
+                hint->setPosition({x, y - tile.height / 2.f - 13.f});
+                this->addChild(hint, 2);
             }
 
             auto version = CCLabelBMFont::create(
                 fmt::format("Level Trails v{}", Mod::get()->getVersion().toVString()).c_str(), "chatFont.fnt");
             version->setScale(0.55f);
-            version->setOpacity(170);
+            version->setOpacity(150);
             version->setPosition({size.width / 2.f, 10.f});
-            this->addChild(version);
+            this->addChild(version, 2);
 
             this->refresh();
             return true;
@@ -318,14 +364,35 @@ namespace {
             auto beaten = scan::beatenLevels();
             auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
+            int ranks = ui::rankCount();
+
+            auto setName = [&](std::string const& text) {
+                m_rankName->setString(text.c_str());
+                float w = m_rankName->getContentSize().width;
+                m_rankName->setScale(w * 0.55f > 215.f ? 215.f / w : 0.55f);
+            };
+
             if (sk.beaten == 0 && level <= 0.0) {
-                m_info->setString("No rated levels found yet");
-                m_info2->setString("Your trails will start from the very beginning.");
+                setName(ui::rankName(0));
+                m_rankCount->setString(fmt::format("RANK 1 / {}", ranks).c_str());
+                m_levelLine->setString("No rated levels found yet. Your trails start from the beginning.");
+                ui::setBar(m_rankBar, 0.f);
+                m_nextLine->setString(fmt::format("Next: {}", ui::rankName(1)).c_str());
+                return;
+            }
+            int idx = ui::rankIndex(level);
+            setName(ui::rankName(idx));
+            m_rankCount->setString(fmt::format("RANK {} / {}", idx + 1, ranks).c_str());
+            bool manual = skill::manualRating() > 0.0;
+            m_levelLine->setString(fmt::format("{}{}   {} rated levels beaten", ui::tierText(level), manual ? " (set by you)" : "", sk.beaten).c_str());
+            if (idx + 1 < ranks) {
+                double from = ui::rankFrom(idx), to = ui::rankFrom(idx + 1);
+                float frac = static_cast<float>(std::clamp((level - from) / std::max(0.01, to - from), 0.0, 1.0));
+                ui::setBar(m_rankBar, frac);
+                m_nextLine->setString(fmt::format("Next: {}", ui::rankName(idx + 1)).c_str());
             } else {
-                bool manual = skill::manualRating() > 0.0;
-                m_info->setString(fmt::format("Your level: {}{}", ui::tierText(level), manual ? " (set by you)" : "").c_str());
-                m_info2->setString(fmt::format("{} rated levels beaten. Hardest: {}",
-                    sk.beaten, sk.hardestName.empty() ? std::string("-") : sk.hardestName).c_str());
+                ui::setBar(m_rankBar, 1.f);
+                m_nextLine->setString("Top rank!");
             }
         }
 
@@ -364,10 +431,11 @@ namespace {
         void onSaved(CCObject*) { screens::showSaved(); }
         void onStats(CCObject*) { screens::showStats(); }
         void onRanks(CCObject*) { screens::showRanks(); }
+        void onSettings(CCObject*) { ui::openSettings(); }
 
         void onEnter() override {
             CCLayer::onEnter();
-            if (m_info) this->refresh(); // your level may have changed on the Stats screen
+            if (m_rankName) this->refresh(); // your level may have changed on the Stats screen
 
             // back from GD's search with a level chosen for a Custom Trail
             int chosen = choose::take();

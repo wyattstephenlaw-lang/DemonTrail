@@ -25,8 +25,12 @@ namespace {
         t.pineA = C(32, 128, 64); t.pineB = C(48, 158, 76); t.pineC = C(78, 188, 92); t.trunk = C(96, 64, 40);
         t.cloudWhite = C(255, 255, 255); t.cloudShade = C(206, 224, 246); t.cloudHaze = C(196, 224, 248);
         t.sparkle = C(255, 240, 150);
+        t.path = C(170, 142, 100); t.castle = C(186, 180, 200);
+        t.name = name;
 
         if (name == "Volcano") {
+            t.plant = 5; t.cap = 1; t.smoke = true; t.sea = 2; t.snowfall = false;
+            t.path = C(96, 70, 64); t.castle = C(150, 120, 120);
             t.sky[0] = C(255, 170, 90); t.sky[1] = C(214, 96, 60); t.sky[2] = C(120, 44, 52); t.sky[3] = C(62, 28, 48); t.sky[4] = C(36, 20, 40);
             t.sunCore = C(255, 150, 70); t.sunRim = C(255, 110, 50); t.sunGlow = C(255, 100, 50);
             t.litA = C(110, 70, 70); t.litB = C(140, 86, 80); t.litC = C(178, 104, 84);
@@ -38,6 +42,8 @@ namespace {
             t.cloudWhite = C(130, 104, 112); t.cloudShade = C(92, 72, 88); t.cloudHaze = C(170, 110, 100);
             t.sparkle = C(255, 150, 60);
         } else if (name == "Desert") {
+            t.plant = 1; t.cap = 2; t.strata = true; t.sea = 3; t.snowfall = false;
+            t.path = C(214, 176, 120); t.castle = C(236, 206, 150);
             t.sky[0] = C(255, 240, 200); t.sky[1] = C(255, 222, 150); t.sky[2] = C(250, 190, 110); t.sky[3] = C(236, 150, 90); t.sky[4] = C(210, 120, 90);
             t.sunCore = C(255, 240, 170); t.sunRim = C(255, 214, 100); t.sunGlow = C(255, 230, 150);
             t.litA = C(214, 160, 104); t.litB = C(232, 180, 116); t.litC = C(246, 204, 140);
@@ -49,6 +55,7 @@ namespace {
             t.cloudWhite = C(255, 246, 230); t.cloudShade = C(240, 214, 186); t.cloudHaze = C(250, 220, 190);
             t.sparkle = C(255, 220, 120);
         } else if (name == "Night") {
+            t.path = C(120, 112, 150); t.castle = C(170, 176, 214);
             t.sky[0] = C(60, 70, 140); t.sky[1] = C(36, 44, 108); t.sky[2] = C(24, 28, 80); t.sky[3] = C(14, 16, 56); t.sky[4] = C(8, 8, 34);
             t.sunCore = C(236, 240, 255); t.sunRim = C(214, 224, 248); t.sunGlow = C(170, 190, 255);
             t.moon = true; t.stars = true;
@@ -61,8 +68,10 @@ namespace {
             t.cloudWhite = C(96, 108, 178); t.cloudShade = C(64, 72, 136); t.cloudHaze = C(52, 62, 124);
             t.sparkle = C(190, 230, 255);
         } else if (name == "Ocean") {
+            t.plant = 2; t.cap = 2; t.waterfalls = true; t.snowfall = false;
+            t.path = C(232, 214, 160); t.castle = C(240, 240, 236);
             t.sky[0] = C(214, 246, 252); t.sky[1] = C(150, 226, 244); t.sky[2] = C(96, 200, 236); t.sky[3] = C(60, 164, 226); t.sky[4] = C(40, 126, 206);
-            t.sea = true;
+            t.sea = 1;
             t.litA = C(70, 150, 170); t.litB = C(96, 180, 192); t.litC = C(150, 214, 214);
             t.shA = C(36, 90, 124); t.shB = C(48, 110, 144); t.shC = C(76, 146, 170);
             t.snowLit = C(250, 255, 255); t.snowShade = C(190, 230, 240);
@@ -71,6 +80,8 @@ namespace {
             t.pineA = C(30, 140, 100); t.pineB = C(44, 170, 116); t.pineC = C(80, 200, 130); t.trunk = C(150, 110, 70);
             t.sparkle = C(200, 255, 250);
         } else if (name == "Candy") {
+            t.plant = 3; t.cap = 3; t.sprinkles = true; t.sea = 4; t.snowfall = false;
+            t.path = C(255, 232, 200); t.castle = C(255, 214, 232);
             t.sky[0] = C(255, 226, 240); t.sky[1] = C(250, 190, 226); t.sky[2] = C(226, 160, 236); t.sky[3] = C(180, 130, 236); t.sky[4] = C(140, 120, 230);
             t.sunCore = C(255, 236, 246); t.sunRim = C(255, 210, 236); t.sunGlow = C(255, 190, 230);
             t.litA = C(240, 170, 206); t.litB = C(250, 190, 220); t.litC = C(255, 214, 236);
@@ -82,6 +93,8 @@ namespace {
             t.cloudWhite = C(255, 240, 250); t.cloudShade = C(244, 206, 236); t.cloudHaze = C(236, 200, 244);
             t.sparkle = C(255, 210, 240);
         } else if (name == "Space") {
+            t.plant = 4; t.crystals = true; t.snowfall = false;
+            t.path = C(150, 130, 220); t.castle = C(190, 170, 240); t.cap = 2;
             t.sky[0] = C(70, 40, 120); t.sky[1] = C(44, 24, 96); t.sky[2] = C(26, 14, 70); t.sky[3] = C(14, 8, 46); t.sky[4] = C(6, 4, 26);
             t.sunCore = C(255, 190, 120); t.sunRim = C(255, 150, 100); t.sunGlow = C(255, 120, 150);
             t.stars = true;
@@ -125,6 +138,7 @@ void scenery::applyTheme(std::string const& name) {
     draw::g_pineB = col3(g_theme.pineB);
     draw::g_pineC = col3(g_theme.pineC);
     draw::g_trunk = col3(g_theme.trunk);
+    draw::g_plant = g_theme.plant;
 }
 
 scenery::Theme const& scenery::theme() {

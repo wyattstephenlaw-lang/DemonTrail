@@ -10,7 +10,8 @@ namespace scenery {
 struct Theme {
     cocos2d::ccColor3B sky[5];                      // from the horizon up
     cocos2d::ccColor3B sunCore, sunRim, sunGlow;
-    bool moon = false, stars = false, sea = false;
+    bool moon = false, stars = false;
+    int sea = 0;         // the ground below the island: 0 none, 1 water, 2 lava, 3 dunes, 4 cream
     cocos2d::ccColor3B litA, litB, litC, shA, shB, shC; // the mountain: lit and shaded side, low to high
     cocos2d::ccColor3B snowLit, snowShade;
     cocos2d::ccColor3B grass, grassHi, lipLit, lipShade, lipHi;
@@ -18,6 +19,17 @@ struct Theme {
     cocos2d::ccColor3B pineA, pineB, pineC, trunk;
     cocos2d::ccColor3B cloudWhite, cloudShade, cloudHaze;
     cocos2d::ccColor3B sparkle;                     // the floating lights
+    cocos2d::ccColor3B path;                        // the dirt path up the mountain
+    cocos2d::ccColor3B castle;                      // the castle walls once its level is open
+    std::string name = "Mountain";
+    int plant = 0;      // 0 pine, 1 cactus, 2 palm, 3 lollipop, 4 crystal, 5 burnt tree
+    int cap = 0;        // the top of the mountain: 0 snow, 1 lava, 2 bare, 3 frosting
+    bool strata = false;      // bands of sandstone across the mountain
+    bool waterfalls = false;  // streams running down the rock
+    bool sprinkles = false;   // candy sprinkles on the mountain
+    bool crystals = false;    // glowing crystals on the slopes
+    bool smoke = false;       // a plume rising from the summit
+    bool snowfall = true;     // flakes blowing around the summit
 };
 
 // Picks the theme by name (anything unknown is Mountain) and sets the tree colours to match.

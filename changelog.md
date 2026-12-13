@@ -1,3 +1,20 @@
+# v1.7.0
+
+- **Settings button** in the top right of the main Trails page and of every trail map.
+- **Themes now change the whole scene,** not just the colours:
+  - Volcano: lava cap and streams, smoke from the side peaks, drifting embers, a lava sea and burnt trees
+  - Desert: sandstone layers, cacti, dunes below and hot-air balloons
+  - Night: an aurora, shooting stars and stars
+  - Ocean: palm trees, waterfalls, a sea with sailboats
+  - Candy: frosting on top, sprinkles, lollipop trees, floating sweets and a cream sea
+  - Space: planets, nebulae, crystals, asteroids and a flying saucer
+- Removed the stray white lines on the mountain.
+- The castle is smaller and sits on a smaller ledge.
+- **Level menu:** right-click a level (or hold it on a phone) and a small menu pops up right above it, instead of a whole new window.
+- New main page: your rank card with a progress bar to the next rank, and a line under each button saying what it does.
+- New map header with a progress bar.
+- The Trail button on the Create page has thicker borders, like the other buttons.
+
 # v1.6.1
 
 - **Share a trail:** every saved trail has a **Share** button that copies a short code. Send it to a friend, they open Saved Trails and press **Import**, and the exact same trail appears for them.

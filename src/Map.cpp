@@ -2,6 +2,8 @@
 #include "Builder.hpp"
 #include "Saved.hpp"
 #include "Scenery.hpp"
+#include "ThemeArt.hpp"
+#include <Geode/ui/GeodeUI.hpp>
 #include "Screens.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
@@ -36,62 +38,13 @@ namespace {
     };
 
     constexpr float kStopSize = 36.f;
-    constexpr float kCastleW = 84.f, kCastleH = 86.f;
-    constexpr float kCastleLift = 36.f; // how far above the peak the middle of the castle sits
+    constexpr float kRawW = 84.f, kRawH = 86.f;       // the size the castle is drawn at
+    constexpr float kCastleScale = 0.6f;               // and how much smaller it is on the map
+    constexpr float kCastleW = kRawW * kCastleScale, kCastleH = kRawH * kCastleScale;
+    constexpr float kCastleLift = 21.f; // how far above the peak the middle of the castle sits
 
 
     int g_focusNext = -1; // after a level was swapped, the map opens scrolled to it
-
-    // right-click (or hold) a level: reroll it, make it a little easier or harder, or skip it
-    class StopOptionsPopup : public Popup {
-    protected:
-        std::function<void(int)> m_choose;
-
-        bool init(std::string const& name, std::string const& detail, bool canSkip, std::function<void(int)> choose) {
-            if (!Popup::init(300.f, 190.f)) return false;
-            this->setTitle("Change this level");
-            m_choose = std::move(choose);
-
-            auto label = ui::fitLabel(name, "bigFont.fnt", 0.5f, 260.f);
-            m_mainLayer->addChildAtPosition(label, Anchor::Center, ccp(0, 40));
-            auto sub = ui::fitLabel(detail, "chatFont.fnt", 0.75f, 260.f);
-            sub->setColor({210, 210, 210});
-            m_mainLayer->addChildAtPosition(sub, Anchor::Center, ccp(0, 22));
-
-            struct Item { char const* text; int action; float x; float y; char const* sprite; };
-            Item items[4] = {
-                {"Reroll", 0, -72.f, -12.f, "GJ_button_01.png"},
-                {"Skip", 3, 72.f, -12.f, "GJ_button_06.png"},
-                {"Easier", 1, -72.f, -52.f, "GJ_button_04.png"},
-                {"Harder", 2, 72.f, -52.f, "GJ_button_04.png"},
-            };
-            for (auto const& it : items) {
-                if (it.action == 3 && !canSkip) continue;
-                auto btn = ui::textButton(it.text, 104, this, menu_selector(StopOptionsPopup::onPick), it.sprite, 0.7f, 28.f);
-                btn->setTag(it.action);
-                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(it.x, it.y));
-            }
-            return true;
-        }
-
-    public:
-        static StopOptionsPopup* create(std::string const& name, std::string const& detail, bool canSkip, std::function<void(int)> choose) {
-            auto ret = new StopOptionsPopup();
-            if (ret->init(name, detail, canSkip, std::move(choose))) {
-                ret->autorelease();
-                return ret;
-            }
-            delete ret;
-            return nullptr;
-        }
-
-        void onPick(CCObject* sender) {
-            int action = static_cast<CCNode*>(sender)->getTag();
-            auto fn = m_choose;
-            this->onClose(nullptr);
-            if (fn) fn(action);
-        }
-    };
 
     class MapLayer : public CCLayer {
     protected:
@@ -115,6 +68,16 @@ namespace {
         int m_suppress = -1;              // a hold opened the menu, so the tap that ends it must not open the level
         float m_suppressClear = -1.f;
         bool m_busyChange = false;
+        CCNode* m_options = nullptr;      // the little menu above a level
+        int m_optionsFor = -1;
+        float m_optionsScroll = 0.f;
+        float m_optionsAge = 0.f;
+        float m_clock = 0.f;
+        float m_lastRight = -10.f;
+        ui::Bar m_bar;
+#ifdef GEODE_IS_DESKTOP
+        ListenerHandle m_mouseHandle;
+#endif
         CCLabelBMFont* m_sub = nullptr;
         bool m_ready = false;
         CCDrawNode* m_gold = nullptr;
@@ -236,28 +199,9 @@ namespace {
                 }
             }
 
-            // ocean: the island floats above the sea
-            if (th.sea) {
-                float seaTop = std::max(30.f, m_baseY - 165.f);
-                auto sea = CCLayerGradient::create(ccc4(36, 150, 214, 255), ccc4(8, 56, 132, 255));
-                sea->setContentSize({W, seaTop});
-                sea->setPosition({0.f, 0.f});
-                m_world->addChild(sea, -27);
-                auto waves = CCDrawNode::create();
-                for (int row = 0; row < 3; row++) {
-                    float y = seaTop - 6.f - 11.f * static_cast<float>(row);
-                    for (float x = -20.f; x < W + 40.f; x += 46.f) {
-                        float off = (row % 2) * 23.f + 8.f * noise(static_cast<int>(x), row);
-                        strokeLine(waves, {ccp(x + off, y), ccp(x + off + 10.f, y + 3.f), ccp(x + off + 22.f, y)}, 0.9f, col(220, 246, 255, 150), false);
-                    }
-                }
-                m_world->addChild(waves, -26);
-                if (flag("ambient-effects")) {
-                    waves->runAction(CCRepeatForever::create(CCSequence::create(
-                        CCEaseSineInOut::create(CCMoveBy::create(2.4f, ccp(14.f, 0.f))),
-                        CCEaseSineInOut::create(CCMoveBy::create(2.4f, ccp(-14.f, 0.f))), nullptr)));
-                }
-            }
+            // the ground far below the island (sea, lava, dunes or cream) and the sky art of the theme
+            themeart::ground(m_world, W, m_baseY, flag("ambient-effects"));
+            themeart::sky(m_world, W, Hc, m_baseY, flag("ambient-effects"));
 
             // far away: little islands floating about (behind the mountain, so they stay small and out of the way)
             int count = 3 + static_cast<int>(Hc / 420.f);
@@ -321,23 +265,17 @@ namespace {
                 CCPoint mid = lerp(m_left[k], m_ridge[k + 1], 0.5f);
                 tri(m_left[k], mid, m_left[k + 1], col3(lit, 0.10f, 0.6f));
                 tri(m_right[k + 1], lerp(m_right[k], m_ridge[k], 0.5f), m_right[k], col3(shade, -0.12f, 0.6f));
-                // cracks and ledges in the rock
+                // a few darker cracks in the rock
                 for (int j = 0; j < 2; j++) {
                     float u = 0.25f + 0.6f * noise(k, j + 11);
                     CCPoint a = lerp(m_ridge[k], m_left[k], u);
                     CCPoint b = lerp(m_ridge[k + 1], m_left[k + 1], std::clamp(u + 0.25f * (noise(k, j + 5) - 0.5f), 0.f, 1.f));
-                    strokeLine(art, {lerp(a, b, 0.15f), lerp(a, b, 0.85f)}, 0.6f, col(10, 20, 70, 70), false);
-                    CCPoint c = lerp(m_ridge[k], m_right[k], 0.3f + 0.5f * noise(k, j + 21));
-                    CCPoint d = lerp(m_ridge[k + 1], m_right[k + 1], 0.3f + 0.5f * noise(k, j + 31));
-                    strokeLine(art, {lerp(c, d, 0.1f), lerp(c, d, 0.8f)}, 0.6f, col(255, 255, 255, 34), false);
+                    strokeLine(art, {lerp(a, b, 0.15f), lerp(a, b, 0.85f)}, 0.6f, col(10, 20, 70, 60), false);
                 }
             }
 
-            // a darker line down the ridge, a light edge on the sunny side
-            strokeLine(art, m_ridge, 0.9f, col(20, 30, 90, 150), false);
-            Pts rim;
-            for (auto const& p : m_left) rim.push_back(ccp(p.x + 3.2f, p.y));
-            strokeLine(art, rim, 0.9f, col(255, 255, 255, 80), false);
+            // a darker line down the ridge
+            strokeLine(art, m_ridge, 0.9f, col(20, 30, 90, 110), false);
 
             // the bold outline
             Pts outline = m_left;
@@ -345,8 +283,10 @@ namespace {
             outline.push_back(m_left[0]);
             strokeLine(art, outline, 2.0f, col(0, 0, 0));
 
-            // snow on the top, with a ragged lower edge
+            auto const& theme = scenery::theme();
+            // snow on the top, with a ragged lower edge (the other themes have their own tops)
             float snowY = peakY - h * 0.22f;
+            if (theme.cap == 0) {
             float sl = edgeX(m_left, snowY), sr = edgeX(m_right, snowY);
             Pts snow;
             int teeth = 8;
@@ -362,6 +302,8 @@ namespace {
             strokeLine(art, snow, 1.0f, col(30, 44, 110, 220), false);
             // the outline once more over the snow, so the top edge stays bold
             strokeLine(art, {ccp(sl, snowY), m_peak, ccp(sr, snowY)}, 2.0f, col(0, 0, 0));
+            }
+            themeart::mountain(m_world, m_left, m_right, m_peak, baseY, static_cast<int>(m_trail.levels.size()));
 
             // trees on the lower slopes: the furthest first, so the nearest overlap them
             auto decor = CCDrawNode::create();
@@ -390,11 +332,11 @@ namespace {
                 float x = xl + noise(i, 42) * (xr - xl);
                 float s = 0.7f + 0.8f * noise(i, 43);
                 Pts rock = {ccp(x - 6.f * s, y), ccp(x - 3.f * s, y + 5.f * s), ccp(x + 2.f * s, y + 6.f * s), ccp(x + 6.f * s, y + 1.f * s), ccp(x + 4.f * s, y - 2.f * s)};
-                poly(decor, rock, col(124, 120, 150));
-                poly(decor, {rock[0], rock[1], rock[2], ccp(x, y + 1.f * s)}, col(168, 166, 196));
+                poly(decor, rock, col3(theme.islandShade, 0.12f));
+                poly(decor, {rock[0], rock[1], rock[2], ccp(x, y + 1.f * s)}, col3(theme.islandLit, 0.12f));
                 strokeLoop(decor, rock, 0.6f, col(0, 0, 0, 200));
             }
-            for (int i = 0; i < 5 + static_cast<int>(m_trail.levels.size()) / 3; i++) {
+            for (int i = 0; theme.cap == 0 && i < 5 + static_cast<int>(m_trail.levels.size()) / 3; i++) {
                 float y = baseY + h * (0.6f + 0.2f * noise(i, 51));
                 float xl = edgeX(m_left, y) + 8.f, xr = edgeX(m_right, y) - 8.f;
                 if (xr - xl < 20.f) continue;
@@ -505,7 +447,7 @@ namespace {
             }
 
             // snow blowing around the summit
-            for (int i = 0; amb && i < 22; i++) {
+            for (int i = 0; amb && scenery::theme().snowfall && i < 22; i++) {
                 float x = cx - 130.f + CCRANDOM_0_1() * 260.f;
                 float top = m_peak.y + 24.f;
                 float y = top - CCRANDOM_0_1() * 150.f;
@@ -522,34 +464,38 @@ namespace {
                     nullptr)));
             }
 
+            themeart::ambient(m_world, W, Hc, m_baseY, m_peak, m_baseHalf);
+
             // a glow around the summit
-            if (auto aura = fx("fx_glow.png"_spr, {m_peak.x, m_peak.y + kCastleLift}, 3.6f, {255, 240, 190}, 80, -6)) {
+            if (auto aura = fx("fx_glow.png"_spr, {m_peak.x, m_peak.y + kCastleLift}, 2.6f, scenery::theme().sunGlow, 80, -6)) {
                 aura->runAction(CCRepeatForever::create(CCSequence::create(
-                    CCEaseSineInOut::create(CCScaleTo::create(2.2f, 3.5f)),
-                    CCEaseSineInOut::create(CCScaleTo::create(2.2f, 2.8f)), nullptr)));
+                    CCEaseSineInOut::create(CCScaleTo::create(2.2f, 2.6f)),
+                    CCEaseSineInOut::create(CCScaleTo::create(2.2f, 2.0f)), nullptr)));
             }
 
             // a rocky ledge for the castle to stand on
             auto ledge = CCDrawNode::create();
             float ly = m_peak.y;
-            poly(ledge, {ccp(m_peak.x - 50.f, ly - 5.f), ccp(m_peak.x + 50.f, ly - 5.f), ccp(m_peak.x + 66.f, ly - 24.f), ccp(m_peak.x - 66.f, ly - 24.f)}, col(0, 0, 0));
-            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x - 63.f, ly - 22.f)}, col(138, 118, 98));
-            poly(ledge, {ccp(m_peak.x + 10.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x + 22.f, ly - 22.f)}, col(108, 90, 74));
-            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 10.f), ccp(m_peak.x - 48.f, ly - 10.f)}, col3(scenery::theme().grass, -0.1f));
+            auto const& th = scenery::theme();
+            poly(ledge, {ccp(m_peak.x - 36.f, ly - 3.f), ccp(m_peak.x + 36.f, ly - 3.f), ccp(m_peak.x + 48.f, ly - 18.f), ccp(m_peak.x - 48.f, ly - 18.f)}, col(0, 0, 0));
+            poly(ledge, {ccp(m_peak.x - 34.5f, ly - 4.3f), ccp(m_peak.x + 34.5f, ly - 4.3f), ccp(m_peak.x + 46.f, ly - 16.7f), ccp(m_peak.x - 46.f, ly - 16.7f)}, col3(th.islandLit, 0.05f));
+            poly(ledge, {ccp(m_peak.x + 8.f, ly - 4.3f), ccp(m_peak.x + 34.5f, ly - 4.3f), ccp(m_peak.x + 46.f, ly - 16.7f), ccp(m_peak.x + 16.f, ly - 16.7f)}, col3(th.islandShade));
+            poly(ledge, {ccp(m_peak.x - 34.5f, ly - 4.3f), ccp(m_peak.x + 34.5f, ly - 4.3f), ccp(m_peak.x + 35.f, ly - 7.f), ccp(m_peak.x - 35.f, ly - 7.f)}, col3(th.grass, -0.1f));
             m_world->addChild(ledge, 4);
 
             // the flag on the summit
             if (!flag("castle-flag")) return;
             auto pole = CCDrawNode::create();
             float apex = m_peak.y + kCastleLift + kCastleH / 2.f - 3.f; // the tip of the middle roof
-            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 24.f}, 1.7f, col(0, 0, 0));
-            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 24.f}, 0.85f, col(255, 255, 255));
+            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 15.f}, 1.4f, col(0, 0, 0));
+            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 15.f}, 0.7f, col(236, 236, 240));
             m_world->addChild(pole, 12);
             auto cloth = CCDrawNode::create();
             Pts outer = {ccp(-1.f, 1.f), ccp(22.f, -6.f), ccp(-1.f, -14.f)};
             poly(cloth, outer, col(0, 0, 0));
             poly(cloth, {ccp(0.5f, -0.2f), ccp(19.f, -6.f), ccp(0.5f, -12.8f)}, col(236, 52, 52));
-            cloth->setPosition({m_peak.x + 1.f, apex + 24.f});
+            cloth->setScale(0.7f);
+            cloth->setPosition({m_peak.x + 1.f, apex + 15.f});
             m_world->addChild(cloth, 12);
             cloth->runAction(CCRepeatForever::create(CCSequence::create(
                 CCEaseSineInOut::create(CCSkewTo::create(0.6f, 0.f, 9.f)),
@@ -586,8 +532,11 @@ namespace {
             group->setContentSize({kCastleW, kCastleH});
             group->setAnchorPoint({0.5f, 0.5f});
             group->setPosition({kCastleW / 2.f, kCastleH / 2.f});
+            auto inner = CCNode::create();
+            inner->setScale(kCastleScale);
+            group->addChild(inner);
             auto art = CCDrawNode::create();
-            group->addChild(art);
+            inner->addChild(art);
 
             struct Part { Pts pts; ccColor4F color; };
             std::vector<Part> parts;
@@ -632,7 +581,7 @@ namespace {
             parts.push_back({arch, dark});
 
             // a ground shadow, then black outlines under everything, then the colours
-            blob(art, ccp(kCastleW / 2.f, 6.f), 40.f, 5.f, col(0, 0, 0, 90), 24);
+            blob(art, ccp(kRawW / 2.f, 6.f), 40.f, 5.f, col(0, 0, 0, 90), 24);
             for (auto const& p : parts) {
                 CCPoint c(0.f, 0.f);
                 for (auto const& q : p.pts) { c.x += q.x; c.y += q.y; }
@@ -650,16 +599,16 @@ namespace {
 
             if (lock) {
                 if (auto spr = CCSprite::createWithSpriteFrameName("GJ_lock_001.png")) {
-                    spr->setScale(0.5f);
+                    spr->setScale(0.85f);
                     spr->setPosition({42.f, 17.f});
-                    group->addChild(spr, 2);
+                    inner->addChild(spr, 2);
                 }
             }
             if (done) {
                 if (auto tick = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
-                    tick->setScale(0.55f);
-                    tick->setPosition({kCastleW - 8.f, kCastleH - 34.f});
-                    group->addChild(tick, 3);
+                    tick->setScale(0.9f);
+                    tick->setPosition({kRawW - 8.f, kRawH - 34.f});
+                    inner->addChild(tick, 3);
                 }
             }
             return group;
@@ -773,6 +722,10 @@ namespace {
             this->setKeypadEnabled(true);
 #ifdef GEODE_IS_DESKTOP
             this->setMouseEnabled(true);
+            m_mouseHandle = MouseInputEvent().listen([this](MouseInputData& data) {
+                if (data.button == MouseInputData::Button::Right && data.action == MouseInputData::Action::Press) this->onRightClick();
+                return ListenerResult::Propagate;
+            });
 #endif
 
             auto size = CCDirector::get()->getWinSize();
@@ -866,7 +819,7 @@ namespace {
 
             auto pathDrawn = CCDrawNode::create();
             m_world->addChild(pathDrawn, -4);
-            drawRoute(pathDrawn, m_route.size() - 1, 6.3f, 4.5f, col(170, 142, 100), col(108, 86, 58), true);
+            drawRoute(pathDrawn, m_route.size() - 1, 6.3f, 4.5f, col3(scenery::theme().path), col3(scenery::theme().path, -0.24f), true);
             m_gold = CCDrawNode::create();
             m_world->addChild(m_gold, -3);
 
@@ -891,9 +844,9 @@ namespace {
                 holder->setAnchorPoint({0.5f, 0.5f});
                 if (castle) {
                     s.lockGroup = makeCastle({104, 108, 124}, {86, 90, 108}, {56, 58, 72}, true, false);
-                    s.openGroup = makeCastle({186, 180, 200}, tierColor(lvl.rating), {255, 226, 120}, false, false);
+                    s.openGroup = makeCastle(scenery::theme().castle, tierColor(lvl.rating), {255, 226, 120}, false, false);
                     s.doneGroup = makeCastle({255, 226, 150}, {236, 62, 62}, {255, 255, 205}, false, true);
-                    if (s.glow) s.glow->setScale(2.4f);
+                    if (s.glow) s.glow->setScale(1.6f);
                 } else {
                     s.lockGroup = makeGroup({104, 108, 124}, true, false, i + 1);
                     s.openGroup = makeGroup(tierColor(lvl.rating), false, false, i + 1);
@@ -1087,23 +1040,29 @@ namespace {
             int n = static_cast<int>(m_trail.levels.size());
 
             // a deep-blue fade along the top, so the title stays readable over the sky
-            auto fade = CCLayerGradient::create(ccc4(8, 24, 80, 190), ccc4(8, 24, 80, 0));
-            fade->setContentSize({W, 74.f});
-            fade->setPosition({0.f, H - 74.f});
+            auto fade = CCLayerGradient::create(ccc4(6, 18, 64, 215), ccc4(6, 18, 64, 0));
+            fade->setContentSize({W, 84.f});
+            fade->setPosition({0.f, H - 84.f});
             this->addChild(fade, 8);
 
-            auto title = ui::fitLabel(m_trail.title, "bigFont.fnt", 0.6f, W - 240.f);
+            // the trail's name, and how far along it you are
+            float rightEdge = W - 44.f - 52.f * 3.f; // room for the buttons on the right
+            auto title = ui::fitLabel(m_trail.title, "bigFont.fnt", 0.62f, std::max(120.f, rightEdge - 54.f));
             title->setAnchorPoint({0.f, 0.5f});
-            title->setPosition({54.f, H - 18.f});
+            title->setPosition({54.f, H - 19.f});
             this->addChild(title, 9);
 
             if (n > 0) {
+                m_bar = ui::makeBar(110.f, {120, 255, 0});
+                m_bar.node->setPosition({54.f, H - 46.f});
+                ui::setBar(m_bar, static_cast<float>(beatenCount) / static_cast<float>(n));
+                this->addChild(m_bar.node, 9);
                 auto sub = CCLabelBMFont::create(
-                    fmt::format("{} / {} beaten   -   {} to {}", beatenCount, n,
+                    fmt::format("{} / {} beaten   {} to {}", beatenCount, n,
                         ui::tierShort(m_trail.levels.front().rating), ui::tierShort(m_trail.levels.back().rating)).c_str(), "goldFont.fnt");
                 sub->setAnchorPoint({0.f, 0.5f});
                 sub->setScale(0.4f);
-                sub->setPosition({54.f, H - 38.f});
+                sub->setPosition({54.f + 118.f, H - 45.f});
                 this->addChild(sub, 9);
                 m_sub = sub;
             }
@@ -1111,23 +1070,28 @@ namespace {
             // the back arrow sits above the dark fade
             if (auto back = ui::addBackButton(this, menu_selector(MapLayer::onBack))) back->setZOrder(20);
 
+            // buttons along the top right, the settings gear last
             auto side = CCMenu::create();
             side->setPosition({0.f, 0.f});
+            auto gear = ui::settingsButton(this, menu_selector(MapLayer::onSettings), 0.55f);
+            gear->setPosition({W - 26.f, H - 24.f});
+            side->addChild(gear);
+            float nextX = W - 26.f - 44.f;
             auto listBtn = ui::textButton("List", 40, this, menu_selector(MapLayer::onList), "GJ_button_04.png", 0.6f, 24.f);
-            listBtn->setPosition({W - 34.f, H - 20.f});
+            listBtn->setPosition({nextX, H - 24.f});
             side->addChild(listBtn);
-            float nextX = W - 34.f - 56.f;
+            nextX -= 52.f;
             if (!saved::contains(m_trail)) {
                 auto saveBtn = ui::textButton("Save", 40, this, menu_selector(MapLayer::onSave), "GJ_button_01.png", 0.6f, 24.f);
-                saveBtn->setPosition({nextX, H - 20.f});
+                saveBtn->setPosition({nextX, H - 24.f});
                 side->addChild(saveBtn);
                 m_saveBtn = saveBtn;
                 m_saveX = nextX;
-                nextX -= 56.f;
+                nextX -= 52.f;
             }
             if (m_trail.title == "Your Trail") {
                 auto newBtn = ui::textButton("New", 40, this, menu_selector(MapLayer::onRebuild), "GJ_button_04.png", 0.6f, 24.f);
-                newBtn->setPosition({nextX, H - 20.f});
+                newBtn->setPosition({nextX, H - 24.f});
                 side->addChild(newBtn);
             }
             this->addChild(side, 21);
@@ -1227,7 +1191,12 @@ namespace {
         }
 
         void update(float dt) override {
+            m_clock += dt;
             this->pollHold(dt);
+            if (m_options) {
+                m_optionsAge += dt;
+                if (std::abs(m_scroll->m_contentLayer->getPositionY() - m_optionsScroll) > 10.f || m_optionsAge > 12.f) this->clearOptions();
+            }
             if (m_following && m_marker) {
                 float maxScroll = std::max(0.f, m_Hc - m_H);
                 float want = std::clamp(m_marker->getPositionY() - m_H * 0.42f, 0.f, maxScroll);
@@ -1255,9 +1224,22 @@ namespace {
 
         // ---------------------------------------------------------------- changing a level
 
+        void clearOptions() {
+            if (m_options) {
+                m_options->removeFromParent();
+                m_options = nullptr;
+            }
+            m_optionsFor = -1;
+        }
+
+        // a small menu that pops up just above the level: reroll it, make it easier or harder, or skip it
         void openOptions(int index) {
             int n = static_cast<int>(m_trail.levels.size());
             if (index < 0 || index >= n || m_busyChange) return;
+            if (m_optionsFor == index) {
+                this->clearOptions();
+                return;
+            }
             if (index == n - 1) {
                 Notification::create("The castle is the goal of the trail, so it can't be changed.", NotificationIcon::Info)->show();
                 return;
@@ -1266,14 +1248,76 @@ namespace {
                 Notification::create("You already beat this level.", NotificationIcon::Info)->show();
                 return;
             }
+            this->clearOptions();
+            this->clearTip();
+            m_selected = -1;
+
+            struct Item { char const* text; int action; char const* sprite; };
+            std::vector<Item> items = {{"Reroll", 0, "GJ_button_01.png"}, {"Easier", 1, "GJ_button_04.png"}, {"Harder", 2, "GJ_button_06.png"}};
+            if (n > 3) items.push_back({"Skip", 3, "GJ_button_02.png"});
+
+            float bw = 50.f, gap = 4.f;
+            float inner = bw * static_cast<float>(items.size()) + gap * static_cast<float>(items.size() - 1);
+            float w = std::max(inner + 18.f, 150.f), h = 56.f;
+
+            auto bubble = CCNode::create();
+            auto edge = CCScale9Sprite::create("square02b_001.png");
+            edge->setContentSize({w + 3.f, h + 3.f});
+            edge->setColor({255, 255, 255});
+            edge->setOpacity(230);
+            bubble->addChild(edge, 0);
+            auto back = CCScale9Sprite::create("square02b_001.png");
+            back->setContentSize({w, h});
+            back->setColor({12, 26, 76});
+            back->setOpacity(245);
+            bubble->addChild(back, 1);
+
             auto const& lvl = m_trail.levels[index];
-            Ref<MapLayer> self = this;
-            auto popup = StopOptionsPopup::create(fmt::format("{}. {}", index + 1, lvl.name),
-                fmt::format("by {}   {}", lvl.creator, ui::tierText(lvl.rating)), n > 3,
-                [self, index](int action) {
-                    if (self->getParent()) self->applyOption(index, action);
-                });
-            if (popup) popup->show();
+            auto name = ui::fitLabel(fmt::format("{}. {}", index + 1, lvl.name), "bigFont.fnt", 0.36f, w - 16.f);
+            name->setPosition({0.f, h / 2.f - 11.f});
+            bubble->addChild(name, 2);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            bubble->addChild(menu, 3);
+            float x = -inner / 2.f + bw / 2.f;
+            for (auto const& it : items) {
+                auto btn = ui::textButton(it.text, static_cast<int>(bw), this, menu_selector(MapLayer::onOptionPick), it.sprite, 0.5f, 22.f);
+                btn->setTag(it.action);
+                btn->setPosition({x, -h / 2.f + 18.f});
+                menu->addChild(btn);
+                x += bw + gap;
+            }
+
+            // a little pointer towards the level
+            auto tail = CCDrawNode::create();
+            poly(tail, {ccp(-9.f, -h / 2.f - 1.5f), ccp(9.f, -h / 2.f - 1.5f), ccp(0.f, -h / 2.f - 11.f)}, col(255, 255, 255, 230));
+            poly(tail, {ccp(-7.f, -h / 2.f + 1.f), ccp(7.f, -h / 2.f + 1.f), ccp(0.f, -h / 2.f - 8.8f)}, col(12, 26, 76, 245));
+            bubble->addChild(tail, 2);
+
+            auto const& p = m_stops[index].pos;
+            float bx = std::clamp(p.x, w / 2.f + 6.f, m_W - w / 2.f - 6.f);
+            tail->setPositionX(p.x - bx);
+            float by = p.y + 28.f + 11.f + h / 2.f;
+            if (by + h / 2.f > m_Hc - 4.f) {
+                by = p.y - 28.f - 11.f - h / 2.f;
+                tail->setScaleY(-1.f);
+            }
+            bubble->setPosition({bx, by});
+            bubble->setScale(0.6f);
+            bubble->runAction(CCEaseBackOut::create(CCScaleTo::create(0.14f, 1.f)));
+            m_world->addChild(bubble, 70);
+            m_options = bubble;
+            m_optionsFor = index;
+            m_optionsScroll = m_scroll->m_contentLayer->getPositionY();
+            m_optionsAge = 0.f;
+        }
+
+        void onOptionPick(CCObject* sender) {
+            int action = static_cast<CCNode*>(sender)->getTag();
+            int index = m_optionsFor;
+            this->clearOptions();
+            if (index >= 0) this->applyOption(index, action);
         }
 
         void changeTo(Trail updated, int focus) {
@@ -1373,15 +1417,23 @@ namespace {
         }
 
 #ifdef GEODE_IS_DESKTOP
-        void rightKeyDown() override {
-            if (m_hover >= 0 && m_ready) this->openOptions(m_hover);
+        // right-clicking a level opens its menu; right-clicking anywhere else closes it
+        void onRightClick() {
+            if (!this->isRunning() || !m_ready) return;
+            if (m_clock - m_lastRight < 0.25f) return; // both of the mouse hooks can report the same click
+            m_lastRight = m_clock;
+            if (m_hover >= 0) this->openOptions(m_hover);
+            else this->clearOptions();
         }
+
+        void rightKeyDown() override { this->onRightClick(); }
 #endif
 
         void onStop(CCObject* sender) {
             int index = static_cast<CCNode*>(sender)->getTag();
             if (index < 0 || index >= static_cast<int>(m_stops.size())) return;
             if (m_suppress == index) return; // that was the end of a hold, not a tap
+            this->clearOptions();
             auto& s = m_stops[index];
             if (s.vis == Vis::Locked) {
                 // a little shake, and what it takes to open it
@@ -1418,8 +1470,9 @@ namespace {
             while (cur < n && m_beaten[cur]) cur++;
             int before = m_current;
             int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
+            if (m_bar.node) ui::setBar(m_bar, static_cast<float>(beatenCount) / static_cast<float>(std::max(1, n)));
             if (m_sub) {
-                m_sub->setString(fmt::format("{} / {} beaten   -   {} to {}", beatenCount, n,
+                m_sub->setString(fmt::format("{} / {} beaten   {} to {}", beatenCount, n,
                     ui::tierShort(m_trail.levels.front().rating), ui::tierShort(m_trail.levels.back().rating)).c_str());
             }
             m_current = cur;
@@ -1443,7 +1496,7 @@ namespace {
             }
             auto label = CCLabelBMFont::create("Saved!", "goldFont.fnt");
             label->setScale(0.5f);
-            label->setPosition({m_saveX, m_H - 20.f});
+            label->setPosition({m_saveX, m_H - 24.f});
             this->addChild(label, 10);
         }
 
@@ -1466,6 +1519,7 @@ namespace {
         }
 
         void onList(CCObject*) { screens::showTrail(m_trail, false); }
+        void onSettings(CCObject*) { ui::openSettings(); }
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
     };
