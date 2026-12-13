@@ -299,7 +299,7 @@ namespace {
 
             m_medal = CCDrawNode::create();
             this->addChild(m_medal, 2);
-            m_medalAt = {left + 50.f, cardY};
+            m_medalAt = ccp(left + 50.f, cardY);
             m_medalNumber = CCLabelBMFont::create("", "bigFont.fnt");
             m_medalNumber->setPosition(m_medalAt);
             this->addChild(m_medalNumber, 3);
@@ -345,7 +345,7 @@ namespace {
             hardTag->setScale(0.36f);
             hardTag->setPosition({hardX, cardY + 31.f});
             this->addChild(hardTag, 2);
-            m_hardAt = {hardX + 11.f, cardY - 18.f};
+            m_hardAt = ccp(hardX + 11.f, cardY - 18.f);
             m_hardDot = CCDrawNode::create();
             this->addChild(m_hardDot, 2);
             m_hardName = CCLabelBMFont::create("", "bigFont.fnt");
