@@ -1,0 +1,169 @@
+#include "Ui.hpp"
+#include <algorithm>
+
+using namespace geode::prelude;
+
+namespace {
+    ccColor3B s_background = {0, 102, 255};
+}
+
+ccColor3B ui::background() { return s_background; }
+void ui::setBackground(ccColor3B color) { s_background = color; }
+
+CCLabelBMFont* ui::fitLabel(std::string const& text, char const* font, float scale, float maxWidth) {
+    auto label = CCLabelBMFont::create(text.c_str(), font);
+    float width = label->getContentSize().width;
+    if (width > 0.f && width * scale > maxWidth) {
+        scale = maxWidth / width;
+    }
+    label->setScale(scale);
+    return label;
+}
+
+CCMenuItemSpriteExtra* ui::textButton(char const* text, int width, CCObject* target, SEL_MenuHandler selector,
+                                      char const* texture, float scale, float height) {
+    auto spr = ButtonSprite::create(text, width, true, "goldFont.fnt", texture, height, scale);
+    return CCMenuItemSpriteExtra::create(spr, target, selector);
+}
+
+CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size) {
+    auto holder = CCNode::create();
+    holder->setContentSize(size);
+    holder->setAnchorPoint({0.5f, 0.5f});
+
+    // fit the base art inside `size`, keeping its proportions
+    if (auto base = CCSprite::create("trail_button.png"_spr)) {
+        auto bs = base->getContentSize();
+        float k = std::min(size.width / bs.width, size.height / bs.height);
+        base->setScale(k);
+        base->setPosition({size.width / 2.f, size.height / 2.f});
+        holder->addChild(base);
+    }
+
+    if (auto icon = CCSprite::create(fmt::format("{}/{}", Mod::get()->getID(), iconFile).c_str())) {
+        auto is = icon->getContentSize();
+        float k = (size.height * 0.52f) / is.height;
+        icon->setScale(k);
+        icon->setPosition({size.width / 2.f, size.height * 0.62f});
+        holder->addChild(icon, 1);
+    }
+
+    auto text = fitLabel(label, "bigFont.fnt", 0.5f * (size.width / 84.f), size.width * 0.80f);
+    text->setPosition({size.width / 2.f, size.height * 0.19f});
+    holder->addChild(text, 2);
+    return holder;
+}
+
+void ui::addFrame(CCLayer* layer) {
+    auto winSize = CCDirector::get()->getWinSize();
+
+    auto bg = createLayerBG();
+    bg->setColor(s_background);
+    bg->setZOrder(-10);
+    bg->setID("background");
+    layer->addChild(bg);
+
+    auto left = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
+    left->setAnchorPoint({0.f, 0.f});
+    left->setID("left-corner");
+    layer->addChild(left);
+
+    auto right = CCSprite::createWithSpriteFrameName("GJ_sideArt_001.png");
+    right->setAnchorPoint({1.f, 0.f});
+    right->setPosition({winSize.width, 0.f});
+    right->setFlipX(true);
+    right->setID("right-corner");
+    layer->addChild(right);
+}
+
+CCMenu* ui::addBackButton(CCLayer* layer, SEL_MenuHandler selector) {
+    auto winSize = CCDirector::get()->getWinSize();
+    auto spr = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+    auto btn = CCMenuItemSpriteExtra::create(spr, layer, selector);
+    auto menu = CCMenu::create();
+    menu->addChild(btn);
+    menu->setPosition({25.f, winSize.height - 25.f});
+    menu->setZOrder(5);
+    menu->setID("back-menu");
+    layer->addChild(menu);
+    return menu;
+}
+
+LoadingCircle* ui::busy(CCNode* parent) {
+    auto circle = LoadingCircle::create();
+    circle->m_parentLayer = typeinfo_cast<CCLayer*>(parent);
+    circle->show();
+    return circle;
+}
+
+void ui::openLevelSearch(std::string const& query) {
+    auto search = GJSearchObject::create(SearchType::Search, query);
+    auto scene = LevelBrowserLayer::scene(search);
+    CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
+}
+
+void ui::showError(std::string const& message) {
+    FLAlertLayer::create("Trail", message, "OK")->show();
+}
+
+std::string ui::tierText(double rating) {
+    return fmt::format("Tier {:.1f}", rating);
+}
+
+void ui::pushLayer(CCLayer* layer) {
+    auto scene = CCScene::create();
+    scene->addChild(layer);
+    CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
+}
+
+void ui::replaceLayer(CCLayer* layer) {
+    auto scene = CCScene::create();
+    scene->addChild(layer);
+    CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, scene));
+}
+
+void ui::popLayer() {
+    CCDirector::get()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
+}
+
+ui::Bar ui::makeBar(float width, ccColor3B color) {
+    Bar out;
+    out.node = CCNode::create();
+
+    auto back = CCSprite::create("GJ_progressBar_001.png");
+    if (!back) {
+        out.node->setContentSize({width, 10.f});
+        return out;
+    }
+    out.texture = back->getContentSize();
+    float scale = width / out.texture.width;
+    out.node->setContentSize({width, out.texture.height * scale});
+    out.node->setScale(1.f);
+
+    back->setColor({0, 0, 0});
+    back->setOpacity(125);
+    back->setScale(scale);
+    back->setPosition({width / 2.f, out.texture.height * scale / 2.f});
+    out.node->addChild(back);
+
+    out.fill = CCSprite::create("GJ_progressBar_001.png");
+    out.fill->setColor(color);
+    out.fill->setAnchorPoint({0.f, 0.5f});
+    out.fill->setScaleX(0.992f * scale);
+    out.fill->setScaleY(0.86f * scale);
+    out.fill->setPosition({1.36f * scale, out.texture.height * scale / 2.f});
+    out.node->addChild(out.fill, 1);
+    setBar(out, 0.f);
+    return out;
+}
+
+void ui::setBar(Bar& bar, float fraction) {
+    if (!bar.fill) return;
+    fraction = std::clamp(fraction, 0.f, 1.f);
+    if (fraction <= 0.f) {
+        bar.fill->setVisible(false);
+        return;
+    }
+    bar.fill->setVisible(true);
+    bar.fill->setTextureRect({0.f, 0.f, bar.texture.width * fraction, bar.texture.height});
+}

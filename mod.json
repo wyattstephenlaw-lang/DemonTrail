@@ -1,0 +1,29 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091"
+	},
+	"id": "zoomport.demon-trails",
+	"name": "Demon Trails",
+	"version": "v1.0.0",
+	"developer": "zoomport",
+	"description": "REQUIRES Node IDs (Geode installs it for you). Adds a Trail button to the Create page that reads the classic demons you've beaten and builds step-by-step trails up to any demon using GDDL ratings.",
+	"tags": [
+		"enhancement",
+		"interface",
+		"online",
+		"utility"
+	],
+	"resources": {
+		"sprites": [
+			"resources/*.png"
+		]
+	},
+	"dependencies": {
+		"geode.node-ids": {
+			"version": ">=1.24.0",
+			"importance": "required"
+		}
+	}
+}
