@@ -1,3 +1,8 @@
+# v1.7.0
+
+- **Share a trail:** every saved trail has a **Share** button that copies a short code. Send it to a friend, they open Saved Trails and press **Import**, and the exact same trail appears for them.
+- **Four new map themes:** Snow, Jungle, Space (stars) and Autumn. Pick one in the mod settings.
+
 # v1.6.0
 
 - **Settings!** Open Level Trails in Geode's mod list and press the gear:

@@ -684,6 +684,14 @@ namespace {
             m_pageLabel->setPosition({size.width / 2.f, 16.f});
             this->addChild(m_pageLabel, 3);
 
+            auto importMenu = CCMenu::create();
+            importMenu->setPosition({0.f, 0.f});
+            importMenu->setZOrder(4);
+            auto importBtn = ui::textButton("Import", 64, this, menu_selector(SavedLayer::onImport), "GJ_button_01.png", 0.65f, 28.f);
+            importBtn->setPosition({size.width - 62.f, 30.f});
+            importMenu->addChild(importBtn);
+            this->addChild(importMenu);
+
             this->rebuild();
             return true;
         }
@@ -715,7 +723,7 @@ namespace {
                 msg->setScale(0.6f);
                 msg->setPosition({cx, size.height / 2.f - 30.f});
                 m_rows->addChild(msg);
-                auto hint = CCLabelBMFont::create("Custom trails are saved here by themselves.\nYour Trail has a Save button on its map.", "chatFont.fnt");
+                auto hint = CCLabelBMFont::create("Custom trails are saved here by themselves.\nYour Trail has a Save button on its map.\nA friend sent you a code? Press Import.", "chatFont.fnt");
                 hint->setScale(0.85f);
                 hint->setAlignment(kCCTextAlignmentCenter);
                 hint->setColor({235, 235, 235});
@@ -804,14 +812,19 @@ namespace {
 
                 auto open = ui::textButton("Open", 50, this, menu_selector(SavedLayer::onOpen), "GJ_button_01.png", 0.6f, 26.f);
                 open->setTag(index);
-                open->setPosition({left + cardW - 76.f, y});
+                open->setPosition({left + cardW - 118.f, y});
                 menu->addChild(open);
+
+                auto share = ui::textButton("Share", 50, this, menu_selector(SavedLayer::onShare), "GJ_button_02.png", 0.6f, 26.f);
+                share->setTag(index);
+                share->setPosition({left + cardW - 64.f, y});
+                menu->addChild(share);
 
                 auto trash = CCSprite::createWithSpriteFrameName("GJ_deleteBtn_001.png");
                 trash->setScale(0.7f);
                 auto del = CCMenuItemSpriteExtra::create(trash, this, menu_selector(SavedLayer::onDelete));
                 del->setTag(index);
-                del->setPosition({left + cardW - 24.f, y});
+                del->setPosition({left + cardW - 20.f, y});
                 menu->addChild(del);
             }
         }
@@ -850,6 +863,34 @@ namespace {
                     saved::remove(static_cast<size_t>(index));
                     if (self->getParent()) self->rebuild();
                 });
+        }
+
+        void onShare(CCObject* sender) {
+            int index = static_cast<CCNode*>(sender)->getTag();
+            auto const& all = saved::all();
+            if (index < 0 || index >= static_cast<int>(all.size())) return;
+            bool ok = utils::clipboard::write(saved::shareCode(all[index]));
+            FLAlertLayer::create("Trail copied",
+                ok ? fmt::format("The code for <cy>{}</c> is copied.\nPaste it to a friend. They press <cg>Import</c> on this screen.", all[index].title)
+                   : std::string("Couldn't copy to the clipboard on this device."),
+                "OK")->show();
+        }
+
+        void onImport(CCObject*) {
+            auto trail = saved::parseCode(utils::clipboard::read());
+            if (!trail) {
+                FLAlertLayer::create("Import a trail",
+                    "Copy a trail code first (a friend presses <cg>Share</c> on one of their saved trails), then press Import.\n\nNo trail code was found on your clipboard.",
+                    "OK")->show();
+                return;
+            }
+            bool had = saved::contains(*trail);
+            saved::add(*trail);
+            m_page = 0;
+            this->rebuild();
+            FLAlertLayer::create("Trail imported",
+                fmt::format("<cy>{}</c> is in your saved trails{}.", trail->title, had ? " (you already had it, so it moved to the top)" : ""),
+                "OK")->show();
         }
 
         void onLeft(CCObject*) { if (m_page > 0) { m_page--; this->rebuild(); } }

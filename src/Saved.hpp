@@ -23,6 +23,10 @@ std::optional<Trail> loadYours();
 void storeYours(Trail const& trail);
 void clearYours();
 
+// A trail as a short piece of text you can send to a friend, and the way back.
+std::string shareCode(Trail const& trail);
+std::optional<Trail> parseCode(std::string const& text);
+
 // How many levels of this trail had been beaten in a row the last time its map was opened.
 // -1 = never opened.
 int lastSeen(Trail const& trail);

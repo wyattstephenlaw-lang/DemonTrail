@@ -6,7 +6,7 @@
 	},
 	"id": "zoomport.level-trails",
 	"name": "Level Trails",
-	"version": "v1.6.0",
+	"version": "v1.7.0",
 	"developer": "zoomport",
 	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the rated levels you've beaten and builds step-by-step trails up a floating-island mountain, from easy levels to any demon, using stars and GDDL ratings. Works for new players too.",
 	"tags": [
@@ -24,9 +24,9 @@
 		"theme": {
 			"type": "string",
 			"name": "Map theme",
-			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean or Candy. Open a trail map again to see it.",
+			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean, Candy, Snow, Jungle, Space or Autumn. Open a trail map again to see it.",
 			"default": "Mountain",
-			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy"]
+			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy", "Snow", "Jungle", "Space", "Autumn"]
 		},
 		"unlock-all": {
 			"type": "bool",

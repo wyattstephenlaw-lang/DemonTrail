@@ -6,7 +6,7 @@
 // All of it is flat cartoon art with bold outlines, drawn from polygons.
 namespace scenery {
 
-// The colours of one look for the trail map (Mountain, Volcano, Desert, Night, Ocean, Candy).
+// The colours of one look for the trail map (Mountain, Volcano, Desert, Night, Ocean, Candy, Snow, Jungle, Space, Autumn).
 struct Theme {
     cocos2d::ccColor3B sky[5];                      // from the horizon up
     cocos2d::ccColor3B sunCore, sunRim, sunGlow;

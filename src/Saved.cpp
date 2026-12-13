@@ -1,5 +1,6 @@
 #include "Saved.hpp"
 #include <Geode/Geode.hpp>
+#include <Geode/utils/base64.hpp>
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -202,4 +203,55 @@ void saved::storeYours(Trail const& trail) {
 
 void saved::clearYours() {
     writeTrails(yoursFile(), {});
+}
+
+
+namespace {
+    constexpr char const* kCodeStart = "LevelTrail:";
+}
+
+std::string saved::shareCode(Trail const& trail) {
+    std::string body = clean(trail.title) + "\n";
+    for (auto const& l : trail.levels) {
+        body += fmt::format("{}|{}|{}|{}\n", l.id, l.rating, clean(l.name), clean(l.creator));
+    }
+    return kCodeStart + geode::utils::base64::encode(std::string_view(body), geode::utils::base64::Base64Variant::Url);
+}
+
+std::optional<Trail> saved::parseCode(std::string const& text) {
+    auto at = text.find(kCodeStart);
+    if (at == std::string::npos) return std::nullopt;
+    size_t begin = at + std::string(kCodeStart).size();
+    size_t end = begin;
+    while (end < text.size()) {
+        char c = text[end];
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '=';
+        if (!ok) break;
+        end++;
+    }
+    auto decoded = geode::utils::base64::decodeString(std::string_view(text).substr(begin, end - begin), geode::utils::base64::Base64Variant::Url);
+    if (!decoded) return std::nullopt;
+
+    Trail trail;
+    std::stringstream in(decoded.unwrap());
+    std::string line;
+    if (!std::getline(in, trail.title) || trail.title.empty()) return std::nullopt;
+    while (std::getline(in, line)) {
+        std::vector<std::string> parts;
+        std::stringstream ss(line);
+        std::string part;
+        while (std::getline(ss, part, '|')) parts.push_back(part);
+        if (parts.size() < 3) continue;
+        try {
+            TrailLevel l;
+            l.id = std::stoi(parts[0]);
+            l.rating = std::stod(parts[1]);
+            l.name = parts[2];
+            l.creator = parts.size() > 3 ? parts[3] : std::string("-");
+            if (l.id <= 0 || l.rating < levelscale::kLowest - 0.01 || l.rating > levelscale::kHighest + 0.01) continue;
+            trail.levels.push_back(std::move(l));
+        } catch (...) {}
+    }
+    if (trail.levels.size() < 2 || trail.levels.size() > 60) return std::nullopt;
+    return trail;
 }

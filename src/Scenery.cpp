@@ -81,6 +81,50 @@ namespace {
             t.pineA = C(230, 110, 170); t.pineB = C(246, 140, 190); t.pineC = C(255, 176, 214); t.trunk = C(150, 100, 100);
             t.cloudWhite = C(255, 240, 250); t.cloudShade = C(244, 206, 236); t.cloudHaze = C(236, 200, 244);
             t.sparkle = C(255, 210, 240);
+        } else if (name == "Snow") {
+            t.sky[0] = C(240, 248, 255); t.sky[1] = C(206, 228, 248); t.sky[2] = C(160, 196, 238); t.sky[3] = C(124, 160, 222); t.sky[4] = C(96, 124, 204);
+            t.sunCore = C(255, 255, 240); t.sunRim = C(236, 244, 255); t.sunGlow = C(230, 240, 255);
+            t.litA = C(150, 176, 214); t.litB = C(182, 204, 232); t.litC = C(220, 234, 250);
+            t.shA = C(100, 122, 176); t.shB = C(124, 148, 198); t.shC = C(168, 188, 226);
+            t.snowLit = C(255, 255, 255); t.snowShade = C(214, 228, 250);
+            t.grass = C(238, 246, 255); t.grassHi = C(252, 254, 255); t.lipLit = C(214, 230, 248); t.lipShade = C(184, 206, 234); t.lipHi = C(244, 250, 255);
+            t.islandLit = C(150, 164, 196); t.islandShade = C(102, 114, 158); t.soilLit = C(150, 130, 128); t.soilShade = C(108, 92, 100);
+            t.pineA = C(30, 96, 82); t.pineB = C(44, 120, 98); t.pineC = C(220, 236, 248); t.trunk = C(84, 64, 56);
+            t.sparkle = C(235, 248, 255);
+        } else if (name == "Jungle") {
+            t.sky[0] = C(222, 246, 196); t.sky[1] = C(170, 226, 150); t.sky[2] = C(104, 196, 126); t.sky[3] = C(56, 156, 112); t.sky[4] = C(30, 112, 96);
+            t.sunCore = C(255, 250, 170); t.sunRim = C(255, 236, 110); t.sunGlow = C(240, 255, 170);
+            t.litA = C(66, 140, 84); t.litB = C(92, 168, 98); t.litC = C(140, 202, 118);
+            t.shA = C(30, 84, 66); t.shB = C(40, 104, 76); t.shC = C(70, 140, 92);
+            t.snowLit = C(250, 236, 120); t.snowShade = C(214, 188, 70);
+            t.grass = C(70, 176, 70); t.grassHi = C(104, 206, 84); t.lipLit = C(54, 154, 60); t.lipShade = C(40, 130, 54); t.lipHi = C(90, 192, 76);
+            t.islandLit = C(124, 112, 90); t.islandShade = C(80, 70, 62); t.soilLit = C(140, 96, 60); t.soilShade = C(100, 66, 44);
+            t.pineA = C(20, 100, 56); t.pineB = C(32, 134, 66); t.pineC = C(60, 170, 80); t.trunk = C(100, 66, 40);
+            t.cloudWhite = C(246, 255, 240); t.cloudShade = C(200, 232, 196); t.cloudHaze = C(190, 232, 190);
+            t.sparkle = C(220, 255, 140);
+        } else if (name == "Space") {
+            t.sky[0] = C(70, 40, 120); t.sky[1] = C(44, 24, 96); t.sky[2] = C(26, 14, 70); t.sky[3] = C(14, 8, 46); t.sky[4] = C(6, 4, 26);
+            t.sunCore = C(255, 190, 120); t.sunRim = C(255, 150, 100); t.sunGlow = C(255, 120, 150);
+            t.stars = true;
+            t.litA = C(96, 80, 156); t.litB = C(122, 102, 182); t.litC = C(170, 150, 220);
+            t.shA = C(48, 38, 100); t.shB = C(62, 48, 120); t.shC = C(94, 78, 154);
+            t.snowLit = C(150, 255, 240); t.snowShade = C(90, 190, 220);
+            t.grass = C(110, 90, 190); t.grassHi = C(140, 118, 220); t.lipLit = C(94, 76, 168); t.lipShade = C(76, 60, 144); t.lipHi = C(128, 108, 206);
+            t.islandLit = C(104, 96, 140); t.islandShade = C(62, 56, 100); t.soilLit = C(96, 70, 110); t.soilShade = C(64, 46, 82);
+            t.pineA = C(40, 130, 130); t.pineB = C(56, 160, 156); t.pineC = C(110, 214, 196); t.trunk = C(80, 56, 90);
+            t.cloudWhite = C(150, 110, 200); t.cloudShade = C(104, 72, 160); t.cloudHaze = C(84, 56, 150);
+            t.sparkle = C(255, 200, 250);
+        } else if (name == "Autumn") {
+            t.sky[0] = C(255, 238, 206); t.sky[1] = C(252, 214, 170); t.sky[2] = C(236, 182, 150); t.sky[3] = C(206, 150, 150); t.sky[4] = C(160, 120, 156);
+            t.sunCore = C(255, 236, 170); t.sunRim = C(255, 200, 110); t.sunGlow = C(255, 214, 150);
+            t.litA = C(176, 112, 90); t.litB = C(200, 134, 100); t.litC = C(228, 168, 120);
+            t.shA = C(110, 66, 72); t.shB = C(134, 80, 80); t.shC = C(168, 106, 96);
+            t.snowLit = C(255, 246, 226); t.snowShade = C(236, 206, 178);
+            t.grass = C(196, 170, 70); t.grassHi = C(222, 196, 90); t.lipLit = C(178, 142, 56); t.lipShade = C(150, 114, 46); t.lipHi = C(208, 176, 80);
+            t.islandLit = C(150, 120, 112); t.islandShade = C(100, 76, 82); t.soilLit = C(150, 100, 64); t.soilShade = C(110, 70, 48);
+            t.pineA = C(190, 80, 36); t.pineB = C(222, 116, 40); t.pineC = C(244, 162, 60); t.trunk = C(96, 62, 40);
+            t.cloudWhite = C(255, 244, 232); t.cloudShade = C(240, 208, 196); t.cloudHaze = C(240, 206, 190);
+            t.sparkle = C(255, 200, 100);
         }
         return t;
     }
