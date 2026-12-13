@@ -65,9 +65,9 @@ namespace {
             prefix = sample.substr(0, sample.size() - 7);
         }
 
-        CCDictElement* element = nullptr;
-        CCDICT_FOREACH(gsm->m_completedLevels, element) {
-            std::string key = element->getStrKey();
+        for (auto [keyView, value] : CCDictionaryExt<std::string_view>(gsm->m_completedLevels)) {
+            (void)value;
+            std::string key(keyView);
             if (key.size() <= prefix.size() || key.compare(0, prefix.size(), prefix) != 0) continue;
             std::string rest = key.substr(prefix.size());
             if (rest.empty() || rest.size() > 9) continue;
