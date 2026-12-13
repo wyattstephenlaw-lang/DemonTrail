@@ -1,5 +1,4 @@
 #include "Draw.hpp"
-#include "Goals.hpp"
 #include "Builder.hpp"
 #include "Saved.hpp"
 #include "Scenery.hpp"
@@ -176,20 +175,8 @@ namespace {
 
         void paintSky() {
             float W = m_W, Hc = m_Hc;
-            // the sky changes as you climb: sunny at the foot, sunset in the middle, night with stars at the summit
+            // the sky shifts gently from bright to deep blue as you climb
             themeart::climbSky(m_world, W, Hc, m_baseY, m_peak.y, flag("ambient-effects"));
-
-            // far away: little islands floating about (behind the mountain, so they stay small and out of the way)
-            int count = 3 + static_cast<int>(Hc / 420.f);
-            for (int i = 0; i < count; i++) {
-                float t = (static_cast<float>(i) + 0.3f + 0.4f * noise(i, 5)) / static_cast<float>(count);
-                float y = m_baseY + 90.f + (m_peak.y - m_baseY) * t;
-                bool left = i % 2 == 0;
-                float x = left ? W * (0.06f + 0.12f * noise(i, 6)) : W * (0.82f + 0.12f * noise(i, 7));
-                auto islet = scenery::islet(0.55f + 0.35f * noise(i, 8), i + 3, true);
-                islet->setPosition({x, y});
-                m_world->addChild(islet, -20);
-            }
         }
 
         void paintMountain() {
@@ -686,7 +673,6 @@ namespace {
         void makeMarker() {
             m_marker = CCNode::create();
             m_world->addChild(m_marker, 15);
-            goals::addMarkerFigure(m_marker);
         }
 
         // ---------------------------------------------------------------- build
@@ -1121,10 +1107,7 @@ namespace {
             float w = std::max(name->getContentSize().width * name->getScale(), sub->getContentSize().width * sub->getScale()) + 22.f;
             float h = 38.f;
             auto tip = CCNode::create();
-            auto back = CCScale9Sprite::create("square02b_001.png");
-            back->setContentSize({w, h});
-            back->setColor({0, 0, 0});
-            back->setOpacity(200);
+            auto back = ui::roundPanel({w, h}, {0, 0, 0}, 200, 8.f);
             tip->addChild(back);
             name->setPosition({0.f, 7.f});
             tip->addChild(name, 1);
@@ -1244,16 +1227,8 @@ namespace {
             float w = std::max(inner + 20.f, 170.f), h = 62.f;
 
             auto bubble = CCNode::create();
-            auto edge = CCScale9Sprite::create("square02b_001.png");
-            edge->setContentSize({w + 3.f, h + 3.f});
-            edge->setColor({255, 255, 255});
-            edge->setOpacity(230);
-            bubble->addChild(edge, 0);
-            auto back = CCScale9Sprite::create("square02b_001.png");
-            back->setContentSize({w, h});
-            back->setColor({12, 26, 76});
-            back->setOpacity(245);
-            bubble->addChild(back, 1);
+            bubble->addChild(ui::roundPanel({w + 3.f, h + 3.f}, {255, 255, 255}, 230, 9.f), 0);
+            bubble->addChild(ui::roundPanel({w, h}, {12, 26, 76}, 245, 8.f), 1);
 
             auto const& lvl = m_trail.levels[index];
             auto name = ui::fitLabel(fmt::format("{}. {}", index + 1, lvl.name), "bigFont.fnt", 0.36f, w - 16.f);
@@ -1466,7 +1441,6 @@ namespace {
             }
             m_current = cur;
             saved::setLastSeen(m_trail, m_current);
-            if (m_trail.title == "Your Trail" && n > 0 && gsm && gsm->hasCompletedOnlineLevel(m_trail.levels.back().id)) goals::markSummit();
             if (cur > before) {
                 this->playClimb(before);   // the marker walks up and the next level opens
             } else {

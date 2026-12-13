@@ -39,6 +39,13 @@ namespace {
     };
     constexpr int kStarCount = static_cast<int>(std::size(kStars));
 
+    // the five kinds of demon in the game (GD's demon filter 1 to 5)
+    struct DemonChip { char const* label; double color; };
+    constexpr DemonChip kDemons[] = {
+        {"Easy Demon", 12.0}, {"Medium Demon", 16.0}, {"Hard Demon", 21.0}, {"Insane Demon", 28.0}, {"Extreme Demon", 38.0},
+    };
+    constexpr int kDemonCount = static_cast<int>(std::size(kDemons));
+
     class PickerLayer : public CCLayer, public LevelManagerDelegate {
     protected:
         TextInput* m_input = nullptr;
@@ -52,7 +59,7 @@ namespace {
         std::shared_ptr<sheet::Table> m_table;
         std::vector<Row> m_rows;
         std::vector<int> m_tierIds; // for tier browsing: every demon in the range, best first
-        int m_mode = 0;             // 0 nothing yet, 1 text, 2 stars, 3 demon tier
+        int m_mode = 0;             // 0 nothing yet, 1 text, 2 stars, 3 demon tier, 4 kind of demon
         int m_choice = -1;          // which chip (stars or tier) is selected
         std::string m_query;
         int m_page = 0;
@@ -94,18 +101,15 @@ namespace {
             this->buildChips();
 
             // the list sits on a dark panel
-            float listTop = m_H - 124.f, listBottom = 44.f;
-            auto back = CCScale9Sprite::create("square02b_001.png");
-            back->setContentSize({400.f, listTop - listBottom});
-            back->setColor({0, 0, 0});
-            back->setOpacity(110);
+            float listTop = m_H - 146.f, listBottom = 44.f;
+            auto back = ui::roundPanel({400.f, listTop - listBottom}, {0, 0, 0}, 110, 10.f);
             back->setPosition({m_W / 2.f, (listTop + listBottom) / 2.f});
             this->addChild(back, 1);
 
             m_listHolder = CCNode::create();
             this->addChild(m_listHolder, 2);
 
-            m_note = CCLabelBMFont::create("Type a name or ID and press Search,\nor pick a difficulty above.", "chatFont.fnt");
+            m_note = CCLabelBMFont::create("Type a name or ID and press Search,\nor pick a difficulty or demon type above.", "chatFont.fnt");
             m_note->setScale(0.8f);
             m_note->setColor({220, 226, 240});
             m_note->setPosition({m_W / 2.f, (listTop + listBottom) / 2.f});
@@ -161,6 +165,17 @@ namespace {
             }
             ui::rowOf(row, m_W / 2.f, m_H - 82.f, gap);
 
+            std::vector<CCNode*> kinds;
+            for (int i = 0; i < kDemonCount; i++) {
+                bool on = m_mode == 4 && m_choice == i;
+                auto face = on ? ui::tierColor(levelscale::demonRating(kDemons[i].color)) : ccColor3B{92, 100, 120};
+                auto chip = ui::pillButton(kDemons[i].label, {86.f, 20.f}, face, this, menu_selector(PickerLayer::onKindChip), 0.42f);
+                chip->setTag(i);
+                m_chipMenu->addChild(chip);
+                kinds.push_back(chip);
+            }
+            ui::rowOf(kinds, m_W / 2.f, m_H - 106.f, gap);
+
             std::vector<CCNode*> tiers;
             for (int i = 0; i < kTierCount; i++) {
                 bool on = m_mode == 3 && m_choice == i;
@@ -171,7 +186,7 @@ namespace {
                 m_chipMenu->addChild(chip);
                 tiers.push_back(chip);
             }
-            ui::rowOf(tiers, m_W / 2.f, m_H - 106.f, gap);
+            ui::rowOf(tiers, m_W / 2.f, m_H - 130.f, gap);
         }
 
         void stopCircle() {
@@ -212,6 +227,10 @@ namespace {
                 this->request(GJSearchObject::create(
                     SearchType::MostLiked, "", kStars[m_choice].diff, "-", m_page, true, false, false, 0, false, false, false,
                     false, false, false, false, false, false, false, 0, 0, 0));
+            } else if (m_mode == 4) {
+                this->request(GJSearchObject::create(
+                    SearchType::MostLiked, "", "-2", "-", m_page, true, false, false, 0, false, false, false,
+                    false, false, false, false, false, false, false, m_choice + 1, 0, 0));
             } else if (m_mode == 3) {
                 if (!m_table) {
                     m_waiting = true;
@@ -267,7 +286,7 @@ namespace {
             m_rows = std::move(rows);
             m_more = more;
             m_listHolder->removeAllChildrenWithCleanup(true);
-            float listTop = m_H - 124.f, listBottom = 44.f;
+            float listTop = m_H - 146.f, listBottom = 44.f;
             float viewH = listTop - listBottom - 8.f;
             float rowH = 34.f, rowW = 388.f;
 
@@ -288,10 +307,7 @@ namespace {
                 float y = total - rowH * (static_cast<float>(i) + 0.5f);
                 bool ok = !r.platformer && !r.autoLevel && (r.demon || (r.stars >= 2 && r.stars <= 9));
 
-                auto strip = CCScale9Sprite::create("square02b_001.png");
-                strip->setContentSize({rowW - 4.f, rowH - 4.f});
-                strip->setColor({20, 36, 90});
-                strip->setOpacity(150);
+                auto strip = ui::roundPanel({rowW - 4.f, rowH - 4.f}, {20, 36, 90}, 150, 7.f);
                 strip->setPosition({rowW / 2.f, y});
                 art->addChild(strip);
 
@@ -373,6 +389,14 @@ namespace {
 
         void onStarChip(CCObject* sender) {
             m_mode = 2;
+            m_choice = static_cast<CCNode*>(sender)->getTag();
+            m_page = 0;
+            this->buildChips();
+            this->reload();
+        }
+
+        void onKindChip(CCObject* sender) {
+            m_mode = 4;
             m_choice = static_cast<CCNode*>(sender)->getTag();
             m_page = 0;
             this->buildChips();

@@ -19,6 +19,12 @@ CCMenuItemSpriteExtra* textButton(
 CCMenuItemSpriteExtra* pillButton(char const* text, cocos2d::CCSize size, cocos2d::ccColor3B color,
                                   cocos2d::CCObject* target, cocos2d::SEL_MenuHandler selector, float textScale = 0.5f);
 
+// A rounded panel drawn by hand, centred on its position (use it for backgrounds, cards and strips).
+cocos2d::CCNode* roundPanel(cocos2d::CCSize size, cocos2d::ccColor3B color, GLubyte opacity = 110, float radius = 8.f);
+
+// The number shown for a difficulty: "12.3" for a demon tier, "4" for stars.
+std::string tierNumber(double rating);
+
 // Puts the given buttons in one row centred on (cx, y), `gap` apart (using their real sizes).
 void rowOf(std::vector<cocos2d::CCNode*> const& items, float cx, float y, float gap);
 

@@ -28,4 +28,5 @@ Trail levels get a **Startpos** button (on the list and on the level page) that 
 - Demons need a GDDL rating to be used.
 - 2-player levels are left out of trails .
 - **Tier ups:** your tier is the main thing on the Level Trails screen. When you beat a rated level and leave it, a popup tells you if that moved you up a tier. Unrated demons don't count.
-- **Goals:** a daily goal, a weekly goal and 15 achievements. They unlock cosmetic rewards: titles, medal styles and markers that stand over your level on the map. Open them with the **Goals** button on the main screen.
+- **Similar levels:** on any level page, the **Yin Yang** button lists levels that play like it and are about as hard. For demons it uses GDDL skill tags (Wave, Timings, Flow...); for star levels it lists the same difficulty and length.
+- **Medals:** the medal changes shape as your rank rises, from a plain disc to a many-pointed star. The number inside it is your tier.

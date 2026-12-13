@@ -2,6 +2,7 @@
 #include "Types.hpp"
 #include "GdFetch.hpp"
 #include "Timer.hpp"
+#include "Draw.hpp"
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <algorithm>
@@ -37,29 +38,34 @@ CCMenuItemSpriteExtra* ui::pillButton(char const* text, CCSize size, ccColor3B c
     auto holder = CCNode::create();
     holder->setContentSize(size);
     holder->setAnchorPoint({0.5f, 0.5f});
-    auto edge = CCScale9Sprite::create("square02b_001.png");
-    edge->setContentSize(size);
-    edge->setColor({0, 0, 0});
-    edge->setPosition({size.width / 2.f, size.height / 2.f});
-    holder->addChild(edge, 0);
-    auto dark = CCScale9Sprite::create("square02b_001.png");
-    dark->setContentSize({size.width - 3.f, size.height - 3.f});
-    auto darker = [](GLubyte v) { return static_cast<GLubyte>(v * 0.62f); };
-    dark->setColor({darker(color.r), darker(color.g), darker(color.b)});
-    dark->setPosition({size.width / 2.f, size.height / 2.f});
-    holder->addChild(dark, 1);
-    auto face = CCScale9Sprite::create("square02b_001.png");
-    face->setContentSize({size.width - 3.f, size.height - 6.f});
-    face->setColor(color);
-    face->setPosition({size.width / 2.f, size.height / 2.f + 1.5f});
-    holder->addChild(face, 2);
+    float w = size.width, h = size.height;
+    float r = std::min(h * 0.3f, 7.f);
+    auto d = CCDrawNode::create();
+    auto darker = [](GLubyte v) { return static_cast<GLubyte>(v * 0.6f); };
+    ccColor3B base{darker(color.r), darker(color.g), darker(color.b)};
+    draw::roundRect(d, 0.f, 0.f, w, h, r, draw::col(0, 0, 0));                                   // the black edge
+    draw::roundRect(d, 1.5f, 1.5f, w - 1.5f, h - 1.5f, r - 1.f, draw::col3(base));               // the darker lower lip
+    draw::roundRect(d, 1.5f, 3.6f, w - 1.5f, h - 1.5f, r - 1.f, draw::col3(color));              // the face
+    draw::roundRect(d, 3.5f, h * 0.52f, w - 3.5f, h - 3.5f, std::max(1.f, r - 2.f), draw::col(255, 255, 255, 40)); // a little shine
+    holder->addChild(d, 0);
     auto label = CCLabelBMFont::create(text, "goldFont.fnt");
-    float w = std::max(1.f, label->getContentSize().width);
-    float k = std::min(textScale, (size.width - 8.f) / w);
+    float lw = std::max(1.f, label->getContentSize().width);
+    float k = std::min(textScale, (w - 10.f) / lw);
     label->setScale(k);
-    label->setPosition({size.width / 2.f, size.height / 2.f + 1.5f});
+    label->setPosition({w / 2.f, h / 2.f + 1.5f});
     holder->addChild(label, 3);
     return CCMenuItemSpriteExtra::create(holder, target, selector);
+}
+
+CCNode* ui::roundPanel(CCSize size, ccColor3B color, GLubyte opacity, float radius) {
+    // drawn around its own centre, like the stretched pictures it replaces
+    auto node = CCNode::create();
+    node->setContentSize(size);
+    auto d = CCDrawNode::create();
+    draw::roundRect(d, -size.width / 2.f, -size.height / 2.f, size.width / 2.f, size.height / 2.f, radius,
+                    draw::col(color.r, color.g, color.b, opacity));
+    node->addChild(d);
+    return node;
 }
 
 void ui::rowOf(std::vector<CCNode*> const& items, float cx, float y, float gap) {
@@ -221,6 +227,12 @@ std::string ui::tierText(double rating) {
     if (levelscale::isDemon(rating)) return fmt::format("Tier {:.1f}", levelscale::tierOf(rating));
     int stars = std::clamp(static_cast<int>(std::lround(rating)), 2, 9);
     return fmt::format("{} - {} stars", starName(stars), stars);
+}
+
+std::string ui::tierNumber(double rating) {
+    if (rating <= 0.0) return "-";
+    if (levelscale::isDemon(rating)) return fmt::format("{:.1f}", levelscale::tierOf(rating));
+    return std::to_string(std::clamp(static_cast<int>(std::lround(rating)), 2, 9));
 }
 
 std::string ui::tierShort(double rating) {

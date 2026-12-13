@@ -1,6 +1,7 @@
 #include "Choose.hpp"
 #include "Deco.hpp"
 #include "Saved.hpp"
+#include "Similar.hpp"
 #include "Screens.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
@@ -171,19 +172,33 @@ class $modify(TrailInfoLayer, LevelInfoLayer) {
         ui::openStartpos(m_level->m_levelID.value(), name ? *name : std::string(m_level->m_levelName));
     }
 
+    void onTrailSimilar(CCObject*) {
+        similar::open(m_level);
+    }
+
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-
-        // only levels from a trail you have opened get the button
-        if (!level || !saved::nameFor(level->m_levelID.value())) return true;
+        if (!level) return true;
         auto menu = this->getChildByID("left-side-menu");
         if (!menu) return true;
 
-        auto spr = CircleButtonSprite::createWithSprite(
-            "icon_startpos.png"_spr, 1.0f, CircleBaseColor::Gray, CircleBaseSize::Medium);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailInfoLayer::onTrailStartpos));
-        btn->setID("startpos-button"_spr);
-        menu->addChild(btn);
+        // only levels from a trail you have opened get the Startpos button
+        if (saved::nameFor(level->m_levelID.value())) {
+            auto spr = CircleButtonSprite::createWithSprite(
+                "icon_startpos.png"_spr, 1.0f, CircleBaseColor::Gray, CircleBaseSize::Medium);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailInfoLayer::onTrailStartpos));
+            btn->setID("startpos-button"_spr);
+            menu->addChild(btn);
+        }
+
+        // every classic level gets the Yin Yang button (added after Startpos, so it sits above it)
+        if (!level->isPlatformer()) {
+            auto spr = CircleButtonSprite::createWithSprite(
+                "icon_similar.png"_spr, 1.0f, CircleBaseColor::Gray, CircleBaseSize::Medium);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailInfoLayer::onTrailSimilar));
+            btn->setID("similar-button"_spr);
+            menu->addChild(btn);
+        }
         menu->updateLayout();
         return true;
     }

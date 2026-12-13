@@ -6,7 +6,8 @@
 namespace rankup {
 
 // `rank` is the rank index (see ui::rankName). `levelName` is the level you just beat, or empty.
+// `level` is your difficulty number, shown inside the medal (0 = show the rank number).
 // `welcome` is for the very first time the mod shows you your rank.
-void show(int rank, std::string const& levelName, bool welcome);
+void show(int rank, std::string const& levelName, bool welcome, double level = 0.0);
 
 }

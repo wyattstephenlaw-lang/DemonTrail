@@ -1,7 +1,7 @@
 #include "Screens.hpp"
 #include "Deco.hpp"
 #include "Draw.hpp"
-#include "Goals.hpp"
+#include "Medal.hpp"
 #include "Popups.hpp"
 #include "RankUp.hpp"
 #include "Saved.hpp"
@@ -252,7 +252,7 @@ namespace {
         fill(nearPeaks, 1.0f, draw::col(12, 28, 70), draw::col(52, 96, 190, 150), -7);
     }
 
-    CCScale9Sprite* panel(CCSize size, GLubyte opacity);
+    CCNode* panel(CCSize size, GLubyte opacity);
 
     class HubLayer : public CCLayer {
     protected:
@@ -285,9 +285,6 @@ namespace {
             auto gear = ui::settingsButton(this, menu_selector(HubLayer::onSettings), 0.62f);
             gear->setPosition({size.width - 26.f, size.height - 25.f});
             topMenu->addChild(gear);
-            auto goalsBtn = ui::pillButton("Goals", {64.f, 24.f}, {230, 170, 40}, this, menu_selector(HubLayer::onGoals), 0.55f);
-            goalsBtn->setPosition({size.width - 26.f - 20.f - 32.f, size.height - 25.f});
-            topMenu->addChild(goalsBtn);
             this->addChild(topMenu);
 
             auto title = CCLabelBMFont::create("Level Trails", "bigFont.fnt");
@@ -365,7 +362,7 @@ namespace {
             m_hardTier->setPosition({hardX + 24.f, cardY - 8.f});
             this->addChild(m_hardTier, 2);
 
-            // five tiles in a row, each with a line saying what it does
+            // five tiles in a row
             float gap = 8.f;
             CCSize tile = {std::min(98.f, (size.width - 28.f - 4.f * gap) / 5.f), 94.f};
             auto menu = CCMenu::create();
@@ -382,17 +379,13 @@ namespace {
             };
             float total = 5.f * tile.width + 4.f * gap;
             float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
-            float y = size.height / 2.f - 58.f;
+            float y = size.height / 2.f - 50.f;
             for (int i = 0; i < 5; i++) {
                 float x = x0 + static_cast<float>(i) * (tile.width + gap);
                 auto node = ui::greenButton(defs[i].name, defs[i].icon, tile);
                 auto item = CCMenuItemSpriteExtra::create(node, this, defs[i].handler);
                 item->setPosition({x, y});
                 menu->addChild(item);
-                auto hint = ui::fitLabel(defs[i].hint, "chatFont.fnt", 0.62f, tile.width + gap - 4.f);
-                hint->setColor({190, 206, 236});
-                hint->setPosition({x, y - tile.height / 2.f - 13.f});
-                this->addChild(hint, 2);
             }
 
             auto version = CCLabelBMFont::create(
@@ -406,9 +399,9 @@ namespace {
             return true;
         }
 
-        void paintMedal(ccColor3B tint, bool earned) {
+        void paintMedal(ccColor3B tint, int rank) {
             m_medal->clear();
-            goals::drawMedal(m_medal, m_medalAt, tint, earned ? goals::equippedMedal() : 0, 35.f, false, 0);
+            medal::paint(m_medal, m_medalAt, tint, 36.f, rank);
         }
 
         void refresh() {
@@ -431,16 +424,12 @@ namespace {
             if (earned && !Mod::get()->getSavedValue<bool>("welcome.rankShown", false)) {
                 Mod::get()->setSavedValue<bool>("welcome.rankShown", true);
                 Ref<HubLayer> self = this;
-                timer::after(0.8f, [self, idx]() {
-                    if (self->getParent()) rankup::show(idx, "", true);
+                timer::after(0.8f, [self, idx, level]() {
+                    if (self->getParent()) rankup::show(idx, "", true, level);
                 });
             }
-            this->paintMedal(tint, earned);
-            if (m_tag) {
-                int title = goals::equippedTitle();
-                m_tag->setString(title >= 0 ? fmt::format("YOUR TIER  -  {}", goals::titleName(title)).c_str() : "YOUR TIER");
-            }
-            fit(m_medalNumber, std::to_string(idx + 1), 0.8f, 40.f);
+            this->paintMedal(tint, idx);
+            fit(m_medalNumber, earned ? ui::tierNumber(level) : std::string("-"), 0.8f, 40.f);
             fit(m_rankName, ui::rankName(idx), 0.62f, 190.f);
 
             if (!earned) {
@@ -514,11 +503,9 @@ namespace {
         void onStats(CCObject*) { screens::showStats(); }
         void onRanks(CCObject*) { screens::showRanks(); }
         void onSettings(CCObject*) { ui::openSettings(); }
-        void onGoals(CCObject*) { goals::showScreen(); }
 
         void onEnter() override {
             CCLayer::onEnter();
-            goals::check();
             if (m_rankName) this->refresh(); // your level may have changed on the Stats screen
 
             // back from GD's search with a level chosen for a Custom Trail
@@ -768,12 +755,8 @@ namespace {
     // ================================================================ saved trails
 
     // a small panel that sits behind a screen's contents
-    CCScale9Sprite* panel(CCSize size, GLubyte opacity = 110) {
-        auto back = CCScale9Sprite::create("square02b_001.png");
-        back->setContentSize(size);
-        back->setColor({0, 0, 0});
-        back->setOpacity(opacity);
-        return back;
+    CCNode* panel(CCSize size, GLubyte opacity = 110) {
+        return ui::roundPanel(size, {0, 0, 0}, opacity, 10.f);
     }
 
     class SavedLayer : public CCLayer {
@@ -902,10 +885,7 @@ namespace {
                 float left = cx - cardW / 2.f;
 
                 if (complete) {
-                    auto glow = CCScale9Sprite::create("square02b_001.png");
-                    glow->setContentSize({cardW + 6.f, cardH + 6.f});
-                    glow->setColor({255, 214, 70});
-                    glow->setOpacity(210);
+                    auto glow = ui::roundPanel({cardW + 6.f, cardH + 6.f}, {255, 214, 70}, 210, 12.f);
                     glow->setPosition({cx, y});
                     m_rows->addChild(glow, 0);
                 }

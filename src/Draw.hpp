@@ -79,6 +79,25 @@ inline void fanFill(cocos2d::CCDrawNode* node, cocos2d::CCPoint center, Pts cons
     for (size_t i = 0; i + 1 < ring.size(); i++) poly(node, {center, ring[i], ring[i + 1]}, color);
 }
 
+// A rounded rectangle as one convex polygon. Real corners (not stretched pictures), so it looks right at any size.
+inline Pts roundRectPts(float x0, float y0, float x1, float y1, float r, int segs = 6) {
+    r = std::max(0.5f, std::min(r, std::min(x1 - x0, y1 - y0) / 2.f));
+    Pts p;
+    struct Corner { float cx, cy, a0; };
+    Corner cs[4] = {{x1 - r, y0 + r, -90.f}, {x1 - r, y1 - r, 0.f}, {x0 + r, y1 - r, 90.f}, {x0 + r, y0 + r, 180.f}};
+    for (auto const& c : cs) {
+        for (int i = 0; i <= segs; i++) {
+            float a = (c.a0 + 90.f * static_cast<float>(i) / static_cast<float>(segs)) * 0.017453293f;
+            p.push_back(ccp(c.cx + std::cos(a) * r, c.cy + std::sin(a) * r));
+        }
+    }
+    return p;
+}
+
+inline void roundRect(cocos2d::CCDrawNode* node, float x0, float y0, float x1, float y1, float r, cocos2d::ccColor4F color) {
+    poly(node, roundRectPts(x0, y0, x1, y1, r), color);
+}
+
 // the tree colours (the trail map's theme sets them): the three layers of leaves, and the trunk
 inline cocos2d::ccColor4F g_pineA = col(32, 128, 64), g_pineB = col(48, 158, 76), g_pineC = col(78, 188, 92), g_trunk = col(96, 64, 40);
 

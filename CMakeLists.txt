@@ -17,7 +17,8 @@ add_library(${PROJECT_NAME} SHARED
     src/DemonList.cpp
     src/TierUp.cpp
     src/RankUp.cpp
-    src/Goals.cpp
+    src/Medal.cpp
+    src/Similar.cpp
     src/GdFetch.cpp
     src/Saved.cpp
     src/Scan.cpp

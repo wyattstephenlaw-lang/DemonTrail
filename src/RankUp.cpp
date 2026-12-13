@@ -1,6 +1,7 @@
 #include "RankUp.hpp"
 #include "Draw.hpp"
-#include "Goals.hpp"
+#include "Medal.hpp"
+#include "Timer.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -28,9 +29,11 @@ namespace {
         CCNode* m_medal = nullptr;
         CCNode* m_nameHolder = nullptr;
         std::string m_level;
+        std::string m_number;
         bool m_welcome = false;
         bool m_first = true;
         float m_medalY = 38.f;
+        CCNode* m_cont = nullptr;
 
         void playSound(char const* file) {
             if (Mod::get()->getSettingValue<bool>("sounds")) FMODAudioEngine::sharedEngine()->playEffect(file);
@@ -39,10 +42,11 @@ namespace {
         CCNode* makeMedal() {
             auto node = CCNode::create();
             auto d = CCDrawNode::create();
-            goals::drawMedal(d, ccp(0.f, 0.f), m_tint, goals::equippedMedal(), 35.f, true, m_rank);
+            medal::paint(d, ccp(0.f, 0.f), m_tint, 38.f, m_rank);
             node->addChild(d);
-            auto number = CCLabelBMFont::create(std::to_string(m_rank + 1).c_str(), "bigFont.fnt");
-            number->setScale(0.95f);
+            auto number = CCLabelBMFont::create(m_number.c_str(), "bigFont.fnt");
+            float w = std::max(1.f, number->getContentSize().width);
+            number->setScale(std::min(0.9f, 52.f / w));
             node->addChild(number, 1);
             return node;
         }
@@ -115,9 +119,10 @@ namespace {
             }
         }
 
-        bool init(int rank, std::string levelName, bool welcome) {
+        bool init(int rank, std::string levelName, bool welcome, double level) {
             if (!Popup::init(380.f, 280.f)) return false;
             m_rank = rank;
+            m_number = level > 0.0 ? ui::tierNumber(level) : std::to_string(rank + 1);
             m_level = std::move(levelName);
             m_welcome = welcome;
             m_tint = ui::rankColorFor(rank);
@@ -163,23 +168,28 @@ namespace {
             // the medal falls in from above, big, and lands with a bang
             m_medal = this->makeMedal();
             m_medal->setPosition({0.f, m_medalY});
-            m_medal->setScale(5.f);
+            m_medal->setScale(9.f);
             m_medal->setVisible(false);
             m_stage->addChild(m_medal, 8);
             m_medal->runAction(CCSequence::create(
-                CCDelayTime::create(0.3f), CCShow::create(),
-                CCEaseIn::create(CCScaleTo::create(0.28f, 1.f), 2.5f),
+                CCDelayTime::create(0.6f), CCShow::create(),
+                CCEaseIn::create(CCScaleTo::create(0.45f, 1.f), 3.f),
                 CCCallFunc::create(this, callfunc_selector(RankUpPopup::onSlam)),
-                CCScaleTo::create(0.08f, 1.12f), CCScaleTo::create(0.1f, 1.f), nullptr));
+                CCScaleTo::create(0.09f, 1.22f), CCScaleTo::create(0.12f, 1.f), nullptr));
 
             // a gentle bob
             m_medal->runAction(CCRepeatForever::create(CCSequence::create(CCMoveBy::create(1.1f, {0.f, 4.f}), CCMoveBy::create(1.1f, {0.f, -4.f}), nullptr)));
 
-            auto cont = ui::pillButton("Continue", {110.f, 28.f}, {110, 220, 50}, this, menu_selector(RankUpPopup::onClose), 0.6f);
-            cont->setVisible(false);
-            cont->runAction(CCSequence::create(CCDelayTime::create(1.7f), CCShow::create(), nullptr));
+            auto cont = ui::pillButton("Continue", {150.f, 32.f}, {110, 220, 50}, this, menu_selector(RankUpPopup::onClose), 0.75f);
+            cont->setScale(0.f);
+            m_cont = cont;
             m_buttonMenu->addChildAtPosition(cont, Anchor::Center, ccp(0, -112));
             return true;
+        }
+
+        void onContShown() {
+            // a gentle pulse so it's clear what to press
+            if (m_cont) m_cont->runAction(CCRepeatForever::create(CCSequence::create(CCScaleTo::create(0.8f, 1.06f), CCScaleTo::create(0.8f, 1.f), nullptr)));
         }
 
         void onSlam() {
@@ -187,10 +197,53 @@ namespace {
             this->shockwave();
             this->confetti();
             this->revealName(0.3f);
+            // the heavy hit: a full flash, and fireworks to follow
+            if (auto flash = glowSprite("fx_glow.png"_spr, {255, 255, 255}, 255, 9.f)) {
+                flash->setPosition({0.f, m_medalY});
+                m_stage->addChild(flash, 40);
+                flash->runAction(CCSequence::create(CCFadeOut::create(0.6f), CCRemoveSelf::create(), nullptr));
+            }
+            for (int i = 0; i < 6; i++) {
+                float dx = (i % 2 == 0 ? -1.f : 1.f) * (70.f + 40.f * static_cast<float>(i / 2));
+                float dy = m_medalY + 20.f + 22.f * static_cast<float>((i * 7) % 4);
+                Ref<RankUpPopup> self = this;
+                timer::after(0.35f + 0.28f * static_cast<float>(i), [self, dx, dy]() {
+                    if (self->getParent()) self->firework(ccp(dx, dy));
+                });
+            }
         }
+
+        // one firework: a ball of sparks flying outwards, then falling
+        void firework(CCPoint at) {
+            this->playSound("explode_11.ogg");
+            ccColor3B palette[5] = {m_tint, {255, 230, 110}, {255, 255, 255}, {255, 120, 170}, {110, 235, 255}};
+            auto main = palette[static_cast<int>(CCRANDOM_0_1() * 4.99f)];
+            for (int i = 0; i < 26; i++) {
+                if (auto spark = glowSprite("fx_sparkle.png"_spr, i % 3 == 0 ? ccColor3B{255, 255, 255} : main, 255, 0.35f + CCRANDOM_0_1() * 0.2f)) {
+                    spark->setPosition(at);
+                    m_stage->addChild(spark, 30);
+                    float a = 6.2831853f * static_cast<float>(i) / 26.f;
+                    float sp = 55.f + CCRANDOM_0_1() * 30.f;
+                    spark->runAction(CCSpawn::create(
+                        CCEaseOut::create(CCMoveBy::create(0.9f, {std::cos(a) * sp, std::sin(a) * sp}), 2.5f),
+                        CCSequence::create(CCDelayTime::create(0.45f), CCFadeOut::create(0.55f), nullptr), nullptr));
+                    spark->runAction(CCSequence::create(CCDelayTime::create(0.6f), CCMoveBy::create(0.5f, {0.f, -26.f}), CCRemoveSelf::create(), nullptr));
+                }
+            }
+            if (auto pop = glowSprite("fx_glow.png"_spr, main, 220, 0.2f)) {
+                pop->setPosition(at);
+                m_stage->addChild(pop, 29);
+                pop->runAction(CCSequence::create(CCSpawn::create(CCScaleTo::create(0.35f, 1.8f), CCFadeOut::create(0.35f), nullptr), CCRemoveSelf::create(), nullptr));
+            }
+        }
+
 
         void onNameDone() {
             this->playSound("achievement_01.ogg");
+            if (m_cont) {
+                m_cont->runAction(CCSequence::create(CCDelayTime::create(0.5f), CCEaseBackOut::create(CCScaleTo::create(0.3f, 1.f)),
+                    CCCallFunc::create(this, callfunc_selector(RankUpPopup::onContShown)), nullptr));
+            }
             std::string line = m_welcome ? std::string("This is your tier right now. Beat harder levels to climb.")
                 : (m_level.empty() ? std::string("") : fmt::format("for beating {}", m_level));
             if (!line.empty()) {
@@ -211,9 +264,9 @@ namespace {
         }
 
     public:
-        static RankUpPopup* create(int rank, std::string levelName, bool welcome) {
+        static RankUpPopup* create(int rank, std::string levelName, bool welcome, double level) {
             auto ret = new RankUpPopup();
-            if (ret->init(rank, std::move(levelName), welcome)) {
+            if (ret->init(rank, std::move(levelName), welcome, level)) {
                 ret->autorelease();
                 return ret;
             }
@@ -224,6 +277,6 @@ namespace {
 
 }
 
-void rankup::show(int rank, std::string const& levelName, bool welcome) {
-    if (auto popup = RankUpPopup::create(rank, levelName, welcome)) popup->show();
+void rankup::show(int rank, std::string const& levelName, bool welcome, double level) {
+    if (auto popup = RankUpPopup::create(rank, levelName, welcome, level)) popup->show();
 }
