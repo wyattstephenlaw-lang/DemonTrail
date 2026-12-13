@@ -1,4 +1,4 @@
-# v1.7.0
+# v1.6.1
 
 - **Share a trail:** every saved trail has a **Share** button that copies a short code. Send it to a friend, they open Saved Trails and press **Import**, and the exact same trail appears for them.
 - **New map theme: Space** (a purple starry sky). Pick it in the mod settings.
