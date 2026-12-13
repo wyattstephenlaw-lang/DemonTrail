@@ -1168,10 +1168,7 @@ namespace {
             }
             float y = top - 78.f;
             for (auto const& line : tips) {
-                auto label = CCLabelBMFont::create(line.c_str(), "chatFont.fnt");
-                label->setScale(0.8f);
-                label->setWidthLimited(rightW - 28.f);
-                label->setAnchorPoint({0.5f, 0.5f});
+                auto label = ui::fitLabel(line, "chatFont.fnt", 0.8f, rightW - 28.f);
                 label->setPosition({rx, y});
                 this->addChild(label, 2);
                 y -= 17.f;
