@@ -1,3 +1,11 @@
+# v1.4.0
+
+- New **Ranks** tile on the Trail page: a rank ladder (Beginner up to Legend) with your rank marked and what the next one needs, your 10 hardest beaten levels, and two leaderboards from Geometry Dash itself: your friends and the top players, ranked by demons beaten (you are highlighted)
+- Your level is now worked out from your hardest levels (the ten hardest count, each a bit less than the one above), so a lot of easy levels can't pull your rank down
+- The levels are no longer read again every time you press Trail: levels that Geometry Dash can't find any more are remembered as gone
+- The Trail page has a new look: GD's dark background with a glowing trail winding up a mountain
+- Fixed the loading screen, where the circle sat on top of the text
+
 # v1.3.0
 
 - Renamed to **Level Trails**. It works for any rated level, not just demons, so new players can use it too. (This is a new mod ID: delete the old Demon Trails file. Saved trails and unlocks start fresh.)

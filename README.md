@@ -19,7 +19,7 @@ Hover a stop on the map (PC) or tap it (Android) to see its name; click to open 
 
 - **Ratings** come from the public GDDL ratings spreadsheet (the same one GDDL Integration uses). The mod never contacts gdladder.com. Any demon with a GDDL rating can be a trail target. Star levels (2 to 9 stars) come from Geometry Dash's own "most liked" search.
 - **The first time you press Trail**, the mod downloads the GDDL ratings list once (the same public spreadsheet GDDL Integration uses), matches it against every level your save says you completed, then asks Geometry Dash about the matches (ten at a time) to drop platformers. A loading screen shows each step. The answers are saved, so later it only checks new levels. If the download fails it falls back to its saved copy, then to GDDL Integration's own saved list.
-- **Your level** is the k-th hardest rated level you have beaten (k grows as you beat more levels; demons count above every star level), so a few lucky hard ones among lots of easy ones don't inflate it. You can change it in **Stats**.
+- **Your level** is a weighted average of your ten hardest rated levels (the hardest counts the most; demons count above every star level), so lots of easy levels don't inflate it. You can change it in **Stats**.
 - **Trails** split the climb from your level to the target into evenly spaced rating steps and pick a popular classic demon near each step.
 - Platformers, 2-player levels and auto levels are left out.
 

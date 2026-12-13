@@ -22,8 +22,11 @@ void showTrail(Trail trail, bool replaceCurrent);
 // The trails you have saved.
 void showSaved();
 
-// Your level and how many demons you have beaten in each tier.
+// Your level and how many levels you have beaten at each difficulty.
 void showStats();
+
+// The rank ladder, your hardest levels, and the friends and top-player boards.
+void showRanks();
 
 // Do the right thing with what a flow produced: show the trail map, or the error.
 void handle(flows::Outcome outcome, bool replaceCurrent);

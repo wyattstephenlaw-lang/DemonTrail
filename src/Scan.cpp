@@ -144,6 +144,8 @@ namespace {
         int confirmed = 0;
         int total = 0;
         std::string lastDemon;
+        bool anyAnswer = false;           // GD answered at least one request, so the connection works
+        std::vector<int> unanswered;      // levels from batches GD never answered (probably deleted)
         std::string note;
         std::string error;
         scan::ProgressCallback onProgress;
@@ -213,6 +215,14 @@ namespace {
     void stepA(std::shared_ptr<RunState> st) {
         if (isCancelled(st)) { saveCache(); return; }
         if (st->aNext >= st->verify.size()) {
+            // GD refuses a request when none of its ten levels exist any more. If the connection
+            // worked for the other levels, those ones are simply gone, so they stop counting
+            // (otherwise they would be looked up again every single time).
+            if (st->anyAnswer) {
+                for (int id : st->unanswered) {
+                    if (!cache().contains(id)) markNotDemon(id);
+                }
+            }
             finishRun(st);
             return;
         }
@@ -243,6 +253,7 @@ namespace {
             }
 
             if (ok && usable) {
+                st->anyAnswer = true;
                 for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
                     int id = lvl->m_levelID.value();
                     if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
@@ -276,6 +287,22 @@ namespace {
                 return;
             }
 
+            if (ok && !usable) {
+                // GD answered, but none of these levels exist any more
+                st->anyAnswer = true;
+                for (int id : batch) {
+                    if (st->table->contains(id)) rememberLevel(st, id, "", levelscale::demonRating(st->table->at(id).tier));
+                    else markNotDemon(id);
+                }
+                st->aDone += static_cast<int>(batch.size());
+                st->aNext = last;
+                st->batchTries = 0;
+                report(st);
+                saveCache();
+                timer::after(0.2f, [st]() { stepA(st); });
+                return;
+            }
+
             if (++st->batchTries < 3) {
                 st->note = "Waiting for Geometry Dash's servers...";
                 report(st);
@@ -285,6 +312,7 @@ namespace {
             // GD wouldn't answer: levels on the GDDL list still count as demons, the rest wait for next time
             for (int id : batch) {
                 if (st->table->contains(id)) rememberLevel(st, id, "", levelscale::demonRating(st->table->at(id).tier));
+                else st->unanswered.push_back(id);
             }
             st->aDone += static_cast<int>(batch.size());
             st->aNext = last;
@@ -394,18 +422,25 @@ Skill skill::compute(std::vector<scan::Beaten> const& beaten) {
     }
     if (ratings.empty()) return s;
 
-    // The k-th hardest level you've beaten, so a couple of lucky hard ones among lots of
-    // easy ones don't make you a hard player. k grows as you beat more levels.
+    // Your level leans on your hardest levels, so a pile of easy ones can't pull it down: the
+    // ten hardest levels you've beaten count, each one a bit less than the one above it. With
+    // fewer than five levels, the missing ones count as the easiest level there is.
     std::sort(ratings.begin(), ratings.end(), std::greater<double>());
-    size_t n = ratings.size();
-    if (n < 3) {
-        double sum = 0.0;
-        for (double r : ratings) sum += r;
-        s.rating = sum / n;
-    } else {
-        size_t k = std::clamp<size_t>(n / 5, 3, 10);
-        s.rating = ratings[k - 1];
+    size_t take = std::min<size_t>(ratings.size(), 10);
+    double sum = 0.0, weights = 0.0, w = 1.0;
+    for (size_t i = 0; i < take; i++) {
+        sum += w * ratings[i];
+        weights += w;
+        w *= 0.8;
     }
+    for (size_t i = take; i < 5; i++) {
+        sum += w * levelscale::kLowest;
+        weights += w;
+        w *= 0.8;
+    }
+    s.rating = sum / weights;
+    // nothing sits between the hardest star level (9) and the easiest demon (tier 1 = 11)
+    if (s.rating > 9.0 && s.rating < 11.0) s.rating = s.rating < 10.0 ? 9.0 : 11.0;
     return s;
 }
 

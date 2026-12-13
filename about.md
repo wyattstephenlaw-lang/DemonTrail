@@ -14,6 +14,7 @@ The first time you press Trail, the mod downloads the GDDL ratings list in one g
 - **Your Trail:** a tall mountain map you scroll up. About thirty demons are the stops on a winding path, climbing from your level all the way to the hardest demon on the list. It is kept between visits, so it doesn't shift while you climb (press **New** on the map for a fresh one). Each level **unlocks only after you beat the one before it**. Your player icon stands on the level you are on and climbs when you beat one. Hover a stop (or tap it on Android) to see its name, click it to open the level page. A **List** button shows the same trail as a normal level list.
 - **Custom Trail:** type the **level ID** (required) of any rated level, choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to it. Any rated level works, from an easy 2-star level to the hardest demon. Custom trails are saved automatically.
 - **Saved Trails:** every trail you have saved, with your progress in each. Open or delete them. Trails opened from Your Trail can be saved with the Save button.
+- **Ranks:** your rank on a ladder from Beginner to Legend, your 10 hardest beaten levels, and leaderboards for your GD friends and the top players (ranked by demons beaten, using Geometry Dash's own leaderboards, so you need to be logged in to a GD account).
 - **Stats:** a full screen with your level badge and a chart of the levels you have beaten, grouped by stars and demon tier. You can nudge your level up or down, or press **Recheck** to scan your levels again.
 
 Trail levels get a **Startpos** button (on the list and on the level page) that searches for the level's name followed by "st" to find startpos copies.
@@ -23,6 +24,6 @@ Trail levels get a **Startpos** button (on the list and on the level page) that 
 - Needs an internet connection the first time. Ratings come from GDDL. The downloaded list is kept for a few days, and if a download ever fails, the saved copy (or GDDL Integration's own list) is used.
 - Platformers, 2-player levels and auto levels are left out: only classic, rated levels count.
 - Levels with stars (Easy to Insane) are used for the early part of a trail. They come from Geometry Dash's own "most liked" search, so they are the best-liked rated levels.
-- Your level is one of your hardest beaten levels (not the very hardest), so a couple of lucky hard ones among lots of easy ones don't throw it off.
+- Your level leans on your ten hardest beaten levels (the hardest counts the most), so lots of easy levels can't drag it down. You can still nudge it in Stats.
 - Demons need a GDDL rating to be used.
 - 2-player levels are left out of trails .

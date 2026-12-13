@@ -46,6 +46,12 @@ cocos2d::ccColor3B tierColor(double rating);
 // A rough name for a difficulty, used for labels ("Easy", "Insane", "Hard Demon", ...).
 std::string tierName(double rating);
 
+// The rank ladder: Beginner, Easy Levels, ... Hard Demon, ... Legend.
+int rankCount();
+int rankIndex(double rating);      // which rank a difficulty number puts you in
+std::string rankName(int index);
+double rankFrom(int index);        // the difficulty number where that rank starts
+
 // Looks for a startpos copy of a level and opens the search results. It searches the level's name
 // plus "st", and keeps only the levels that use the same song, so a different level that happens
 // to share the name (two different "Burnout"s) is left out.

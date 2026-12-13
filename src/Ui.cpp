@@ -219,23 +219,48 @@ ccColor3B ui::tierColor(double rating) {
     return {120, 70, 255};
 }
 
-std::string ui::tierName(double rating) {
-    if (rating <= 0.0) return "Beginner";
-    if (!levelscale::isDemon(rating)) {
-        if (rating < 4.0) return "Easy Levels";
-        if (rating < 6.0) return "Hard Levels";
-        if (rating < 8.0) return "Harder Levels";
-        return "Insane Levels";
+namespace {
+    struct Rank { double from; char const* name; };
+    // The ranks, from the bottom up. `from` is where the rank starts on the scale in Types.hpp.
+    Rank const kRanks[] = {
+        {0.0, "Beginner"},
+        {2.0, "Easy Levels"},
+        {4.0, "Hard Levels"},
+        {6.0, "Harder Levels"},
+        {8.0, "Insane Levels"},
+        {10.0, "Easy Demon"},
+        {16.0, "Medium Demon"},
+        {21.0, "Hard Demon"},
+        {26.0, "Insane Demon"},
+        {31.0, "Extreme Demon"},
+        {36.0, "Top Extreme"},
+        {41.0, "Elite"},
+        {46.0, "Legend"},
+    };
+}
+
+int ui::rankCount() { return static_cast<int>(std::size(kRanks)); }
+
+int ui::rankIndex(double rating) {
+    int index = 0;
+    for (int i = 0; i < rankCount(); i++) {
+        if (rating >= kRanks[i].from) index = i;
     }
-    double tier = levelscale::tierOf(rating);
-    if (tier < 6.0) return "Easy Demon";
-    if (tier < 11.0) return "Medium Demon";
-    if (tier < 16.0) return "Hard Demon";
-    if (tier < 21.0) return "Insane Demon";
-    if (tier < 26.0) return "Extreme Demon";
-    if (tier < 31.0) return "Top Extreme";
-    if (tier < 36.0) return "Elite";
-    return "Legend";
+    return index;
+}
+
+std::string ui::rankName(int index) {
+    index = std::clamp(index, 0, rankCount() - 1);
+    return kRanks[index].name;
+}
+
+double ui::rankFrom(int index) {
+    index = std::clamp(index, 0, rankCount() - 1);
+    return kRanks[index].from;
+}
+
+std::string ui::tierName(double rating) {
+    return rankName(rankIndex(rating));
 }
 
 void ui::pushLayer(CCLayer* layer) {
