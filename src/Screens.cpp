@@ -773,7 +773,7 @@ namespace {
 
     // ================================================================ stats
 
-    class StatsLayer : public CCLayer {
+    class TrailStatsLayer : public CCLayer {
     protected:
         CCNode* m_dynamic = nullptr;
 
@@ -782,7 +782,7 @@ namespace {
             this->setKeypadEnabled(true);
             auto size = CCDirector::get()->getWinSize();
             ui::addFrame(this);
-            ui::addBackButton(this, menu_selector(StatsLayer::onBack));
+            ui::addBackButton(this, menu_selector(TrailStatsLayer::onBack));
 
             auto title = CCLabelBMFont::create("Your Stats", "bigFont.fnt");
             title->setScale(0.85f);
@@ -875,9 +875,9 @@ namespace {
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             m_dynamic->addChild(menu, 3);
-            auto lower = ui::textButton("-1", 30, this, menu_selector(StatsLayer::onLower), "GJ_button_04.png", 0.6f, 24.f);
-            auto autoBtn = ui::textButton("Auto", 42, this, menu_selector(StatsLayer::onAuto), "GJ_button_04.png", 0.6f, 24.f);
-            auto higher = ui::textButton("+1", 30, this, menu_selector(StatsLayer::onHigher), "GJ_button_04.png", 0.6f, 24.f);
+            auto lower = ui::textButton("-1", 30, this, menu_selector(TrailStatsLayer::onLower), "GJ_button_04.png", 0.6f, 24.f);
+            auto autoBtn = ui::textButton("Auto", 42, this, menu_selector(TrailStatsLayer::onAuto), "GJ_button_04.png", 0.6f, 24.f);
+            auto higher = ui::textButton("+1", 30, this, menu_selector(TrailStatsLayer::onHigher), "GJ_button_04.png", 0.6f, 24.f);
             lower->setPosition({lx - 52.f, cy - 58.f});
             autoBtn->setPosition({lx, cy - 58.f});
             higher->setPosition({lx + 52.f, cy - 58.f});
@@ -936,7 +936,7 @@ namespace {
             totals->setPosition({rx, cy - 90.f});
             m_dynamic->addChild(totals, 2);
 
-            auto recheck = ui::textButton("Recheck my demons", 130, this, menu_selector(StatsLayer::onRecheck), "GJ_button_01.png", 0.55f, 24.f);
+            auto recheck = ui::textButton("Recheck my demons", 130, this, menu_selector(TrailStatsLayer::onRecheck), "GJ_button_01.png", 0.55f, 24.f);
             recheck->setPosition({size.width / 2.f, 22.f});
             menu->addChild(recheck);
         }
@@ -947,8 +947,8 @@ namespace {
         }
 
     public:
-        static StatsLayer* create() {
-            auto ret = new StatsLayer();
+        static TrailStatsLayer* create() {
+            auto ret = new TrailStatsLayer();
             if (ret->init()) {
                 ret->autorelease();
                 return ret;
@@ -1014,6 +1014,6 @@ void screens::showSaved() {
 }
 
 void screens::showStats() {
-    auto layer = StatsLayer::create();
+    auto layer = TrailStatsLayer::create();
     if (layer) ui::pushLayer(layer);
 }
