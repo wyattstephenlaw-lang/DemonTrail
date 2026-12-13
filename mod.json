@@ -24,9 +24,9 @@
 		"theme": {
 			"type": "string",
 			"name": "Map theme",
-			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean, Candy, Snow, Jungle, Space or Autumn. Open a trail map again to see it.",
+			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean, Candy or Space. Open a trail map again to see it.",
 			"default": "Mountain",
-			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy", "Snow", "Jungle", "Space", "Autumn"]
+			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy", "Space"]
 		},
 		"unlock-all": {
 			"type": "bool",
