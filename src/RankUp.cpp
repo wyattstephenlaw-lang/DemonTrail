@@ -1,5 +1,6 @@
 #include "RankUp.hpp"
 #include "Draw.hpp"
+#include "Goals.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -38,23 +39,7 @@ namespace {
         CCNode* makeMedal() {
             auto node = CCNode::create();
             auto d = CCDrawNode::create();
-            CCPoint c{0.f, 0.f};
-            // a starburst behind the disc: more points for higher ranks
-            int spikes = 6 + m_rank / 2;
-            for (int i = 0; i < spikes; i++) {
-                float a0 = 6.2831853f * (static_cast<float>(i) - 0.28f) / static_cast<float>(spikes);
-                float a1 = 6.2831853f * static_cast<float>(i) / static_cast<float>(spikes);
-                float a2 = 6.2831853f * (static_cast<float>(i) + 0.28f) / static_cast<float>(spikes);
-                draw::poly(d, {ccp(std::cos(a0) * 34.f, std::sin(a0) * 34.f), ccp(std::cos(a1) * 50.f, std::sin(a1) * 50.f),
-                               ccp(std::cos(a2) * 34.f, std::sin(a2) * 34.f)}, draw::col3(m_tint, -0.1f));
-            }
-            draw::disc(d, c, 40.f, draw::col(0, 0, 0, 100), 44);
-            draw::disc(d, c, 38.f, draw::col(0, 0, 0), 44);
-            draw::disc(d, c, 35.f, draw::col3(m_tint, -0.25f), 44);
-            draw::disc(d, c, 32.f, draw::col3(m_tint), 44);
-            draw::disc(d, c, 25.f, draw::col3(m_tint, 0.18f), 44);
-            draw::disc(d, c, 23.5f, draw::col3(m_tint, -0.04f), 44);
-            draw::blob(d, ccp(-9.f, 15.f), 11.f, 4.5f, draw::col(255, 255, 255, 110), 16);
+            goals::drawMedal(d, ccp(0.f, 0.f), m_tint, goals::equippedMedal(), 35.f, true, m_rank);
             node->addChild(d);
             auto number = CCLabelBMFont::create(std::to_string(m_rank + 1).c_str(), "bigFont.fnt");
             number->setScale(0.95f);

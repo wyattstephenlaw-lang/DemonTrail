@@ -3,11 +3,13 @@
 #include "Flows.hpp"
 #include "Scan.hpp"
 #include "Screens.hpp"
+#include "Types.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <algorithm>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -20,35 +22,74 @@ namespace {
         int m_count = 0; // 0 = automatic
         std::function<void()> m_changed;
 
+        CCLabelBMFont* m_startLabel = nullptr;
+        std::vector<double> m_starts;
+        size_t m_startAt = 0;
+
         bool init(std::function<void()> changed) {
-            if (!Popup::init(300.f, 170.f)) return false;
-            this->setTitle("Trail length");
+            if (!Popup::init(300.f, 250.f)) return false;
+            this->setTitle("Custom Trail options");
             m_changed = std::move(changed);
             m_count = flows::savedLength();
 
+            auto cap1 = CCLabelBMFont::create("Number of levels", "goldFont.fnt");
+            cap1->setScale(0.45f);
+            m_mainLayer->addChildAtPosition(cap1, Anchor::Center, ccp(0, 80));
+
             m_countLabel = CCLabelBMFont::create("", "bigFont.fnt");
             m_countLabel->setScale(0.8f);
-            m_mainLayer->addChildAtPosition(m_countLabel, Anchor::Center, ccp(0, 22));
+            m_mainLayer->addChildAtPosition(m_countLabel, Anchor::Center, ccp(0, 52));
 
             struct Step { char const* text; int delta; float x; };
             Step steps[4] = {{"-5", -5, -112.f}, {"-1", -1, -62.f}, {"+1", 1, 62.f}, {"+5", 5, 112.f}};
             for (auto const& s : steps) {
                 auto btn = ui::pillButton(s.text, {44.f, 24.f}, {150, 150, 150}, this, menu_selector(LengthPopup::onStep), 0.6f);
                 btn->setTag(s.delta);
-                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(s.x, 22));
+                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(s.x, 52));
             }
             auto autoBtn = ui::pillButton("Automatic", {120.f, 26.f}, {110, 220, 50}, this, menu_selector(LengthPopup::onAuto), 0.6f);
-            m_buttonMenu->addChildAtPosition(autoBtn, Anchor::Center, ccp(0, -22));
+            m_buttonMenu->addChildAtPosition(autoBtn, Anchor::Center, ccp(0, 20));
 
-            auto note = CCLabelBMFont::create("Automatic picks the length from how far the goal is above your level.", "chatFont.fnt");
+            // how hard the first level is
+            auto cap2 = CCLabelBMFont::create("Difficulty of the first level", "goldFont.fnt");
+            cap2->setScale(0.45f);
+            m_mainLayer->addChildAtPosition(cap2, Anchor::Center, ccp(0, -14));
+
+            m_starts.push_back(0.0); // automatic
+            for (int stars = 2; stars <= 9; stars++) m_starts.push_back(static_cast<double>(stars));
+            for (double tier : {1.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 22.0, 26.0, 30.0, 35.0}) m_starts.push_back(levelscale::demonRating(tier));
+            double saved = flows::savedStart();
+            for (size_t i = 0; i < m_starts.size(); i++) if (std::abs(m_starts[i] - saved) < 0.01) m_startAt = i;
+
+            auto leftSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+            leftSpr->setScale(0.6f);
+            auto lb = CCMenuItemSpriteExtra::create(leftSpr, this, menu_selector(LengthPopup::onStartStep));
+            lb->setTag(-1);
+            m_buttonMenu->addChildAtPosition(lb, Anchor::Center, ccp(-100, -42));
+            auto rightSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+            rightSpr->setScale(0.6f);
+            rightSpr->setFlipX(true);
+            auto rb = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(LengthPopup::onStartStep));
+            rb->setTag(1);
+            m_buttonMenu->addChildAtPosition(rb, Anchor::Center, ccp(100, -42));
+
+            m_startLabel = CCLabelBMFont::create("", "bigFont.fnt");
+            m_mainLayer->addChildAtPosition(m_startLabel, Anchor::Center, ccp(0, -42));
+
+            auto note = CCLabelBMFont::create("Automatic starts a little below your level.\nThe trail then climbs steadily to the goal.", "chatFont.fnt");
             note->setScale(0.6f);
-            m_mainLayer->addChildAtPosition(note, Anchor::Center, ccp(0, -52));
+            m_mainLayer->addChildAtPosition(note, Anchor::Center, ccp(0, -86));
             this->show_();
             return true;
         }
 
         void show_() {
             m_countLabel->setString(m_count <= 0 ? "Auto" : std::to_string(m_count).c_str());
+            double start = m_starts[m_startAt];
+            std::string text = start <= 0.0 ? std::string("Automatic") : ui::tierText(start);
+            m_startLabel->setString(text.c_str());
+            float w = std::max(1.f, m_startLabel->getContentSize().width);
+            m_startLabel->setScale(std::min(0.6f, 130.f / w));
         }
 
     public:
@@ -71,6 +112,14 @@ namespace {
         void onAuto(CCObject*) {
             m_count = 0;
             this->apply();
+        }
+        void onStartStep(CCObject* sender) {
+            int dir = static_cast<CCNode*>(sender)->getTag();
+            size_t n = m_starts.size();
+            m_startAt = (m_startAt + n + static_cast<size_t>(dir + static_cast<int>(n))) % n;
+            flows::saveStart(m_starts[m_startAt]);
+            this->show_();
+            if (m_changed) m_changed();
         }
         void apply() {
             flows::saveLength(m_count);

@@ -6,6 +6,8 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Tier-up popup** when beating a level raises your rank (only for levels that count: rated, with a star rating or GDDL tier).
 - **Your Trail is about 100 levels** and ends at a Demon List level between #90 and #150, never harder.
 - **Custom Trail has a real "Choose" screen:** search by name or ID, or browse by stars or demon tier, and pick the goal without leaving the mod.
+- **Goals and rewards:** achievements, a daily goal (beat one rated level near your tier) and a weekly goal (beat 5, or climb a rank). They unlock titles, medal styles (Gem, Star, Flame) and map markers (Arrow, Star, Flame, Crown, Rocket) that you equip on the Goals screen.
+- **Custom Trail options** (the gear): choose how hard the first level is. The trail then climbs steadily from there to your goal, at any length.
 - Cleaner buttons: no more overlapping rows of buttons, thinner borders, a tidier Startpos button.
 - Share and import trails, saved trails, settings and a settings button on the main page and every map.
 - Right-click (or hold) a stop for a small menu: **Reroll** or **Skip**. Skipping passes the level, so the next one opens and your marker moves on.

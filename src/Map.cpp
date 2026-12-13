@@ -1,4 +1,5 @@
 #include "Draw.hpp"
+#include "Goals.hpp"
 #include "Builder.hpp"
 #include "Saved.hpp"
 #include "Scenery.hpp"
@@ -685,6 +686,7 @@ namespace {
         void makeMarker() {
             m_marker = CCNode::create();
             m_world->addChild(m_marker, 15);
+            goals::addMarkerFigure(m_marker);
         }
 
         // ---------------------------------------------------------------- build
@@ -1464,6 +1466,7 @@ namespace {
             }
             m_current = cur;
             saved::setLastSeen(m_trail, m_current);
+            if (m_trail.title == "Your Trail" && n > 0 && gsm && gsm->hasCompletedOnlineLevel(m_trail.levels.back().id)) goals::markSummit();
             if (cur > before) {
                 this->playClimb(before);   // the marker walks up and the next level opens
             } else {

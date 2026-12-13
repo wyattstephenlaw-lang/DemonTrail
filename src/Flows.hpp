@@ -30,4 +30,8 @@ void customFor(TrailLevel target, int length, Done done);
 int savedLength();
 void saveLength(int length);
 
+// How hard the first level of a Custom Trail is, as a rating on the scale in Types.hpp (0 = automatic).
+double savedStart();
+void saveStart(double rating);
+
 }

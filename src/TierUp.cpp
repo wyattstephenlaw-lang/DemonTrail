@@ -1,5 +1,6 @@
 #include "TierUp.hpp"
 #include "Draw.hpp"
+#include "Goals.hpp"
 #include "RankUp.hpp"
 #include "Scan.hpp"
 #include "Sheet.hpp"
@@ -32,6 +33,7 @@ namespace {
         scan::learn(id, rating, name);
         double after = currentRating();
         int rankAfter = ui::rankIndex(after);
+        goals::onBeaten(rating, s_opened.ratingBefore, rankAfter > s_opened.rankBefore);
         if (rankAfter <= s_opened.rankBefore) return;
         int rank = rankAfter;
         std::string shown = name.empty() ? fmt::format("Level {}", id) : name;

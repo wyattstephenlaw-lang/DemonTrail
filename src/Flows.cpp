@@ -47,6 +47,15 @@ int flows::savedLength() {
     return v <= 0 ? 0 : std::clamp(v, 3, 25);
 }
 
+double flows::savedStart() {
+    double v = Mod::get()->getSavedValue<double>("trail.custom-start", 0.0);
+    return v < levelscale::kLowest ? 0.0 : v;
+}
+
+void flows::saveStart(double rating) {
+    Mod::get()->setSavedValue<double>("trail.custom-start", rating < levelscale::kLowest ? 0.0 : rating);
+}
+
 void flows::saveLength(int length) {
     Mod::get()->setSavedValue<int>("trail.custom-length", length <= 0 ? 0 : std::clamp(length, 3, 25));
 }
@@ -204,7 +213,8 @@ void flows::customFor(TrailLevel target, int length, Done done) {
     double s = currentSkill();
     if (length <= 0) {
         // automatic: the further the goal is above your level, the more levels of preparation
-        double gap = levelscale::stretch(target.rating) - (s > 0.0 ? levelscale::stretch(s) : levelscale::stretch(levelscale::kLowest));
+        double base = flows::savedStart() > 0.0 ? flows::savedStart() : s;
+        double gap = levelscale::stretch(target.rating) - (base > 0.0 ? levelscale::stretch(base) : levelscale::stretch(levelscale::kLowest));
         length = 3 + static_cast<int>(std::lround(std::max(0.0, gap) * 1.1));
     }
     length = std::clamp(length, 3, 25);
@@ -213,10 +223,17 @@ void flows::customFor(TrailLevel target, int length, Done done) {
     double zTarget = levelscale::stretch(target.rating);
     double zSkill = s > 0.0 ? levelscale::stretch(s) : zMin;
     double zFrom;
-    // begin a little below your level, so the first level is an easy warm-up and never a stretch
-    if (zSkill < zTarget - 1.0) zFrom = zSkill - 0.8;
-    else zFrom = zTarget - std::max(2.0, (zTarget - zMin) * 0.5);
-    zFrom = std::max(zMin, std::min(zFrom, zTarget - 1.0));
+    double chosen = flows::savedStart();
+    if (chosen > 0.0) {
+        // you picked how hard the first level is: the trail climbs steadily from there to the goal
+        zFrom = levelscale::stretch(chosen);
+        zFrom = std::max(zMin, std::min(zFrom, zTarget - 0.5));
+    } else {
+        // begin a little below your level, so the first level is an easy warm-up and never a stretch
+        if (zSkill < zTarget - 1.0) zFrom = zSkill - 0.8;
+        else zFrom = zTarget - std::max(2.0, (zTarget - zMin) * 0.5);
+        zFrom = std::max(zMin, std::min(zFrom, zTarget - 1.0));
+    }
     double from = levelscale::unstretch(zFrom);
 
     std::string title = fmt::format("{} Trail", target.name);

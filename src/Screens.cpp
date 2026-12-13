@@ -1,6 +1,7 @@
 #include "Screens.hpp"
 #include "Deco.hpp"
 #include "Draw.hpp"
+#include "Goals.hpp"
 #include "Popups.hpp"
 #include "RankUp.hpp"
 #include "Saved.hpp"
@@ -255,6 +256,7 @@ namespace {
 
     class HubLayer : public CCLayer {
     protected:
+        CCLabelBMFont* m_tag = nullptr;
         CCLabelBMFont* m_rankName = nullptr;
         CCLabelBMFont* m_medalNumber = nullptr;
         CCLabelBMFont* m_levelLine = nullptr;
@@ -283,6 +285,9 @@ namespace {
             auto gear = ui::settingsButton(this, menu_selector(HubLayer::onSettings), 0.62f);
             gear->setPosition({size.width - 26.f, size.height - 25.f});
             topMenu->addChild(gear);
+            auto goalsBtn = ui::pillButton("Goals", {64.f, 24.f}, {230, 170, 40}, this, menu_selector(HubLayer::onGoals), 0.55f);
+            goalsBtn->setPosition({size.width - 26.f - 20.f - 32.f, size.height - 25.f});
+            topMenu->addChild(goalsBtn);
             this->addChild(topMenu);
 
             auto title = CCLabelBMFont::create("Level Trails", "bigFont.fnt");
@@ -307,6 +312,7 @@ namespace {
 
             float textX = left + 100.f;
             auto tag = CCLabelBMFont::create("YOUR TIER", "goldFont.fnt");
+            m_tag = tag;
             tag->setAnchorPoint({0.f, 0.5f});
             tag->setScale(0.36f);
             tag->setPosition({textX, cardY + 33.f});
@@ -402,14 +408,7 @@ namespace {
 
         void paintMedal(ccColor3B tint, bool earned) {
             m_medal->clear();
-            auto ring = [&](float r, ccColor4F c) { draw::disc(m_medal, m_medalAt, r, c, 40); };
-            ring(37.f, draw::col(0, 0, 0, 90));
-            ring(35.f, draw::col(0, 0, 0));
-            ring(32.5f, draw::col3(tint, -0.2f));
-            ring(29.5f, draw::col3(tint));
-            ring(23.f, draw::col3(tint, 0.14f));
-            ring(21.5f, draw::col3(tint, -0.02f));
-            if (earned) draw::blob(m_medal, ccp(m_medalAt.x - 8.f, m_medalAt.y + 14.f), 10.f, 4.f, draw::col(255, 255, 255, 90), 14);
+            goals::drawMedal(m_medal, m_medalAt, tint, earned ? goals::equippedMedal() : 0, 35.f, false, 0);
         }
 
         void refresh() {
@@ -437,6 +436,10 @@ namespace {
                 });
             }
             this->paintMedal(tint, earned);
+            if (m_tag) {
+                int title = goals::equippedTitle();
+                m_tag->setString(title >= 0 ? fmt::format("YOUR TIER  -  {}", goals::titleName(title)).c_str() : "YOUR TIER");
+            }
             fit(m_medalNumber, std::to_string(idx + 1), 0.8f, 40.f);
             fit(m_rankName, ui::rankName(idx), 0.62f, 190.f);
 
@@ -511,9 +514,11 @@ namespace {
         void onStats(CCObject*) { screens::showStats(); }
         void onRanks(CCObject*) { screens::showRanks(); }
         void onSettings(CCObject*) { ui::openSettings(); }
+        void onGoals(CCObject*) { goals::showScreen(); }
 
         void onEnter() override {
             CCLayer::onEnter();
+            goals::check();
             if (m_rankName) this->refresh(); // your level may have changed on the Stats screen
 
             // back from GD's search with a level chosen for a Custom Trail

@@ -54,22 +54,27 @@ namespace {
     // The best liked star level near a wanted number of stars that isn't used yet.
     int pickStar(std::vector<gdfetch::Info> const& pool, double want, std::set<int> const& used, double lo, double hi) {
         auto stats = GameStatsManager::sharedState();
-        int best = -1;
-        double bestScore = 1e9;
-        for (size_t i = 0; i < pool.size(); i++) {
-            auto const& g = pool[i];
-            if (used.contains(g.id)) continue;
-            double gap = std::abs(static_cast<double>(g.stars) - want);
-            if (gap > 2.5) continue;
-            if (static_cast<double>(g.stars) < lo || static_cast<double>(g.stars) > hi) continue;
-            double score = gap - 0.45 * std::log10(static_cast<double>(std::max(g.likes, 10)));
-            if (stats && stats->hasCompletedOnlineLevel(g.id)) score += 2.0;
-            if (score < bestScore) {
-                bestScore = score;
-                best = static_cast<int>(i);
+        // look close to the wanted difficulty first, and only widen the search when nothing is there,
+        // so the climb stays gradual
+        for (double radius : {0.6, 1.3, 2.5}) {
+            int best = -1;
+            double bestScore = 1e9;
+            for (size_t i = 0; i < pool.size(); i++) {
+                auto const& g = pool[i];
+                if (used.contains(g.id)) continue;
+                double gap = std::abs(static_cast<double>(g.stars) - want);
+                if (gap > radius) continue;
+                if (static_cast<double>(g.stars) < lo || static_cast<double>(g.stars) > hi) continue;
+                double score = gap - 0.45 * std::log10(static_cast<double>(std::max(g.likes, 10)));
+                if (stats && stats->hasCompletedOnlineLevel(g.id)) score += 2.0;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = static_cast<int>(i);
+                }
             }
+            if (best >= 0) return best;
         }
-        return best;
+        return -1;
     }
 
     void assemble(std::shared_ptr<BuildState> st, gdfetch::Result const& info) {
