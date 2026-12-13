@@ -1,3 +1,13 @@
+# v1.3.0
+
+- Renamed to **Level Trails**. It works for any rated level, not just demons, so new players can use it too. (This is a new mod ID: delete the old Demon Trails file. Saved trails and unlocks start fresh.)
+- Trails now start with star levels (Easy, Normal, Hard, Harder, Insane) taken from Geometry Dash's best-liked rated levels, then climb into demons. Your level is worked out from every rated level you have beaten. Auto levels, platformers and 2-player levels are never used.
+- Your Trail starts at your level (new players start at 2 stars) and climbs to the hardest demon.
+- Custom Trail accepts the ID of any rated level.
+- The mountain is now a floating island in a daytime sky, in the style of the Trail icon, with a small copy of it behind the main Trail page.
+- Stats counts stars as well as demon tiers.
+- The Trail button on the Create page lines up better with its neighbours.
+
 # v1.2.1
 
 - Click a locked level three times to unlock it. The hint under the level name counts down ("Locked. Click 2 more times to unlock")

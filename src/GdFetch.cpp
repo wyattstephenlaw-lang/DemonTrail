@@ -2,12 +2,30 @@
 #include "Timer.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
+#include <ctime>
+#include <fstream>
 #include <memory>
 #include <set>
 
 using namespace geode::prelude;
 
 namespace {
+    gdfetch::Info toInfo(GJGameLevel* lvl) {
+        gdfetch::Info info;
+        info.id = lvl->m_levelID.value();
+        info.name = std::string(lvl->m_levelName);
+        info.creator = std::string(lvl->m_creatorName);
+        info.demon = lvl->m_demon.value() != 0;
+        info.platformer = lvl->isPlatformer();
+        info.twoPlayer = lvl->m_twoPlayerMode;
+        info.songId = lvl->m_songID;
+        info.audioTrack = lvl->m_audioTrack;
+        info.stars = lvl->m_stars.value();
+        info.likes = lvl->m_likes;
+        info.autoLevel = lvl->m_autoLevel;
+        return info;
+    }
+
     class Fetcher : public CCObject, public LevelManagerDelegate {
     public:
         std::function<void(bool, CCArray*)> m_cb;
@@ -96,16 +114,7 @@ namespace {
                 for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
                     int id = lvl->m_levelID.value();
                     if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
-                    gdfetch::Info info;
-                    info.id = id;
-                    info.name = std::string(lvl->m_levelName);
-                    info.creator = std::string(lvl->m_creatorName);
-                    info.demon = lvl->m_demon.value() != 0;
-                    info.platformer = lvl->isPlatformer();
-                    info.twoPlayer = lvl->m_twoPlayerMode;
-                    info.songId = lvl->m_songID;
-                    info.audioTrack = lvl->m_audioTrack;
-                    st->result[id] = std::move(info);
+                    st->result[id] = toInfo(lvl);
                 }
                 st->next = last;
                 st->tries = 0;
@@ -181,16 +190,7 @@ namespace {
             size_t before = st->found.size();
             if (levels) {
                 for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
-                    gdfetch::Info info;
-                    info.id = lvl->m_levelID.value();
-                    info.name = std::string(lvl->m_levelName);
-                    info.creator = std::string(lvl->m_creatorName);
-                    info.demon = lvl->m_demon.value() != 0;
-                    info.platformer = lvl->isPlatformer();
-                    info.twoPlayer = lvl->m_twoPlayerMode;
-                    info.songId = lvl->m_songID;
-                    info.audioTrack = lvl->m_audioTrack;
-                    st->found.push_back(std::move(info));
+                    st->found.push_back(toInfo(lvl));
                 }
             }
             bool gotMore = st->found.size() > before;
@@ -216,4 +216,161 @@ void gdfetch::search(std::string query, std::function<void(bool, std::vector<Inf
     st->query = std::move(query);
     st->done = std::move(done);
     searchStep(st);
+}
+
+// ---- the pool of star-rated levels
+
+namespace {
+    struct PoolState {
+        int index = 0;      // which of the searches we are on
+        int tries = 0;
+        int serial = 0;
+        Ref<Fetcher> loader;
+        std::vector<gdfetch::Info> found;
+        std::function<void(bool, std::vector<gdfetch::Info>)> done;
+    };
+
+    // difficulty filter strings (Easy, Normal, Hard, Harder, Insane) and how many pages of each
+    constexpr int kPoolBuckets = 5;
+    constexpr int kPoolPages = 3;
+
+    std::vector<gdfetch::Info>& poolMemory() {
+        static std::vector<gdfetch::Info> s_pool;
+        return s_pool;
+    }
+
+    std::string poolFile() { return Mod::get()->getSaveDir().string() + "/rated-pool.txt"; }
+
+    void poolSave(std::vector<gdfetch::Info> const& pool) {
+        std::string out = fmt::format("{}\n", static_cast<long long>(std::time(nullptr)));
+        for (auto const& i : pool) {
+            std::string name = i.name, creator = i.creator;
+            for (auto* s : {&name, &creator}) {
+                std::replace(s->begin(), s->end(), '|', ' ');
+                std::replace(s->begin(), s->end(), '\n', ' ');
+            }
+            out += fmt::format("{}|{}|{}|{}|{}\n", i.id, i.stars, i.likes, creator, name);
+        }
+        std::ofstream file(poolFile(), std::ios::trunc);
+        if (file) file << out;
+    }
+
+    // a saved pool that is less than a week old
+    bool poolLoad(std::vector<gdfetch::Info>& pool) {
+        std::ifstream file(poolFile());
+        if (!file) return false;
+        std::string line;
+        if (!std::getline(file, line)) return false;
+        long long stamp = 0;
+        try { stamp = std::stoll(line); } catch (...) { return false; }
+        if (std::time(nullptr) - stamp > 7 * 24 * 3600) return false;
+        while (std::getline(file, line)) {
+            std::vector<std::string> parts;
+            size_t pos = 0;
+            for (int k = 0; k < 4; k++) {
+                auto bar = line.find('|', pos);
+                if (bar == std::string::npos) { parts.clear(); break; }
+                parts.push_back(line.substr(pos, bar - pos));
+                pos = bar + 1;
+            }
+            if (parts.size() != 4) continue;
+            try {
+                gdfetch::Info i;
+                i.id = std::stoi(parts[0]);
+                i.stars = std::stoi(parts[1]);
+                i.likes = std::stoi(parts[2]);
+                i.creator = parts[3];
+                i.name = line.substr(pos);
+                pool.push_back(std::move(i));
+            } catch (...) {}
+        }
+        return pool.size() >= 30;
+    }
+
+    void poolFinish(std::shared_ptr<PoolState> const& st, bool ok) {
+        if (!st->done) return;
+        auto done = std::move(st->done);
+        st->done = nullptr;
+        if (ok) {
+            // the same level can show up twice; keep one copy
+            std::set<int> seen;
+            std::vector<gdfetch::Info> unique;
+            for (auto& i : st->found) {
+                if (seen.insert(i.id).second) unique.push_back(std::move(i));
+            }
+            st->found = std::move(unique);
+            poolMemory() = st->found;
+            poolSave(st->found);
+        }
+        done(ok, std::move(st->found));
+    }
+
+    void poolStep(std::shared_ptr<PoolState> st) {
+        if (!st->done) return;
+        if (st->index >= kPoolBuckets * kPoolPages) {
+            poolFinish(st, !st->found.empty());
+            return;
+        }
+        int serial = ++st->serial;
+        if (!st->loader) {
+            auto created = new Fetcher();
+            created->autorelease();
+            st->loader = created;
+        }
+        int bucket = st->index / kPoolPages;
+        int page = st->index % kPoolPages;
+
+        auto handle = [st, serial](bool ok, CCArray* levels) {
+            if (serial != st->serial || !st->done) return;
+            st->serial++;
+            if (!ok) {
+                if (++st->tries < 3) {
+                    timer::after(1.5f * static_cast<float>(st->tries), [st]() { poolStep(st); });
+                    return;
+                }
+                // give up on this one page, but keep what we have
+                st->tries = 0;
+                st->index++;
+                if (st->index >= kPoolBuckets * kPoolPages || st->found.empty()) {
+                    poolFinish(st, !st->found.empty());
+                    return;
+                }
+                timer::after(0.3f, [st]() { poolStep(st); });
+                return;
+            }
+            st->tries = 0;
+            if (levels) {
+                for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
+                    auto info = toInfo(lvl);
+                    // rated, not a demon, not an auto level, classic and single-player
+                    if (info.stars < 2 || info.stars > 9 || info.demon || info.autoLevel) continue;
+                    if (info.platformer || info.twoPlayer) continue;
+                    st->found.push_back(std::move(info));
+                }
+            }
+            st->index++;
+            timer::after(0.25f, [st]() { poolStep(st); });
+        };
+
+        auto search = GJSearchObject::create(
+            SearchType::MostLiked, "", std::to_string(bucket + 1), "-", page,
+            true /*rated only*/, false, false, 0, false, false, false, false, false, false, false, false, false,
+            false, 0, 0, 0);
+        st->loader->requestSearch(search, handle);
+        timer::after(15.f, [st, serial, handle]() {
+            if (serial == st->serial && st->done) handle(false, nullptr);
+        });
+    }
+}
+
+void gdfetch::rated(std::function<void(bool, std::vector<Info>)> done) {
+    auto& memory = poolMemory();
+    if (memory.empty() && !poolLoad(memory)) memory.clear();
+    if (!memory.empty()) {
+        done(true, memory);
+        return;
+    }
+    auto st = std::make_shared<PoolState>();
+    st->done = std::move(done);
+    poolStep(st);
 }

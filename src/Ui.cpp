@@ -1,8 +1,10 @@
 #include "Ui.hpp"
+#include "Types.hpp"
 #include "GdFetch.hpp"
 #include "Timer.hpp"
 #include <Geode/ui/Notification.hpp>
 #include <algorithm>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -48,14 +50,15 @@ CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, fl
 
     if (auto icon = CCSprite::create(fmt::format("{}/{}", Mod::get()->getID(), iconFile).c_str())) {
         auto is = icon->getContentSize();
-        float k = (size.height * 0.66f * shrink) / is.height;
+        float k = (size.height * 0.60f * shrink) / is.height;
         icon->setScale(k);
-        icon->setPosition({size.width / 2.f, size.height * (0.5f + 0.07f * shrink) - drop});
+        icon->setPosition({size.width / 2.f, size.height * (0.5f + 0.105f * shrink) - drop});
         holder->addChild(icon, 1);
     }
 
-    auto text = fitLabel(label, "bigFont.fnt", 0.5f * (size.width / 84.f) * shrink, size.width * 0.80f * shrink);
-    text->setPosition({size.width / 2.f, size.height * (0.5f - 0.31f * shrink) - drop});
+    // the name sits above the darker strip at the bottom, a bit smaller than before
+    auto text = fitLabel(label, "bigFont.fnt", 0.44f * (size.width / 84.f) * shrink, size.width * 0.78f * shrink);
+    text->setPosition({size.width / 2.f, size.height * (0.5f - 0.31f * shrink + 0.06f) - drop});
     holder->addChild(text, 2);
     return holder;
 }
@@ -160,20 +163,55 @@ void ui::showError(std::string const& message) {
     FLAlertLayer::create("Trail", message, "OK")->show();
 }
 
+namespace {
+    std::string starName(int stars) {
+        if (stars <= 2) return "Easy";
+        if (stars == 3) return "Normal";
+        if (stars <= 5) return "Hard";
+        if (stars <= 7) return "Harder";
+        return "Insane";
+    }
+}
+
 std::string ui::tierText(double rating) {
-    return fmt::format("Tier {:.1f}", rating);
+    if (rating <= 0.0) return "-";
+    if (levelscale::isDemon(rating)) return fmt::format("Tier {:.1f}", levelscale::tierOf(rating));
+    int stars = std::clamp(static_cast<int>(std::lround(rating)), 2, 9);
+    return fmt::format("{} - {} stars", starName(stars), stars);
+}
+
+std::string ui::tierShort(double rating) {
+    if (rating <= 0.0) return "-";
+    if (levelscale::isDemon(rating)) return fmt::format("Tier {:.1f}", levelscale::tierOf(rating));
+    return fmt::format("{} stars", std::clamp(static_cast<int>(std::lround(rating)), 2, 9));
 }
 
 ccColor3B ui::tierColor(double rating) {
     struct Stop { double at; int r, g, b; };
+    if (!levelscale::isDemon(rating)) {
+        static Stop const stars[] = {
+            {2.0, 90, 205, 245}, {3.0, 110, 225, 90}, {4.5, 245, 225, 70},
+            {6.5, 250, 150, 50}, {9.0, 240, 75, 95},
+        };
+        if (rating <= stars[0].at) return {90, 205, 245};
+        for (size_t i = 1; i < std::size(stars); i++) {
+            if (rating <= stars[i].at) {
+                double t = (rating - stars[i - 1].at) / (stars[i].at - stars[i - 1].at);
+                auto mix = [&](int a, int b) { return static_cast<GLubyte>(a + (b - a) * t); };
+                return {mix(stars[i - 1].r, stars[i].r), mix(stars[i - 1].g, stars[i].g), mix(stars[i - 1].b, stars[i].b)};
+            }
+        }
+        return {240, 75, 95};
+    }
+    double tier = levelscale::tierOf(rating);
     static Stop const stops[] = {
         {1.0, 110, 230, 60}, {9.0, 255, 224, 50}, {17.0, 255, 140, 40},
         {25.0, 238, 60, 52}, {33.0, 190, 60, 220}, {39.0, 120, 70, 255},
     };
-    if (rating <= stops[0].at) return {110, 230, 60};
+    if (tier <= stops[0].at) return {110, 230, 60};
     for (size_t i = 1; i < std::size(stops); i++) {
-        if (rating <= stops[i].at) {
-            double t = (rating - stops[i - 1].at) / (stops[i].at - stops[i - 1].at);
+        if (tier <= stops[i].at) {
+            double t = (tier - stops[i - 1].at) / (stops[i].at - stops[i - 1].at);
             auto mix = [&](int a, int b) { return static_cast<GLubyte>(a + (b - a) * t); };
             return {mix(stops[i - 1].r, stops[i].r), mix(stops[i - 1].g, stops[i].g), mix(stops[i - 1].b, stops[i].b)};
         }
@@ -183,13 +221,20 @@ ccColor3B ui::tierColor(double rating) {
 
 std::string ui::tierName(double rating) {
     if (rating <= 0.0) return "Beginner";
-    if (rating < 6.0) return "Easy";
-    if (rating < 11.0) return "Medium";
-    if (rating < 16.0) return "Hard";
-    if (rating < 21.0) return "Insane";
-    if (rating < 26.0) return "Extreme";
-    if (rating < 31.0) return "Top Extreme";
-    if (rating < 36.0) return "Elite";
+    if (!levelscale::isDemon(rating)) {
+        if (rating < 4.0) return "Easy Levels";
+        if (rating < 6.0) return "Hard Levels";
+        if (rating < 8.0) return "Harder Levels";
+        return "Insane Levels";
+    }
+    double tier = levelscale::tierOf(rating);
+    if (tier < 6.0) return "Easy Demon";
+    if (tier < 11.0) return "Medium Demon";
+    if (tier < 16.0) return "Hard Demon";
+    if (tier < 21.0) return "Insane Demon";
+    if (tier < 26.0) return "Extreme Demon";
+    if (tier < 31.0) return "Top Extreme";
+    if (tier < 36.0) return "Elite";
     return "Legend";
 }
 

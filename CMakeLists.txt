@@ -9,7 +9,7 @@ else()
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 endif()
 
-project(DemonTrails VERSION 1.2.1)
+project(LevelTrails VERSION 1.3.0)
 
 add_library(${PROJECT_NAME} SHARED
     src/Ui.cpp
@@ -21,6 +21,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Flows.cpp
     src/Deco.cpp
     src/Screens.cpp
+    src/Scenery.cpp
     src/Map.cpp
     src/Popups.cpp
     src/Hooks.cpp

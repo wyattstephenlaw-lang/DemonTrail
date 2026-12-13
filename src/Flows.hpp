@@ -15,14 +15,14 @@ struct Outcome {
 
 using Done = std::function<void(Outcome)>;
 
-// A long climb from your level up to the hardest demon on the list. It is kept between visits
+// A long climb from your level up to the hardest demon on the list. New players start at 2 stars. It is kept between visits
 // (so it doesn't shift while you climb it); `fresh` throws the old one away and builds a new one.
 void yourTrail(Done done, bool fresh = false);
 
-// A path of `length` demons that ends at the demon with the level ID in `text`.
+// A path of `length` levels that ends at the rated level with the ID in `text`.
 void customFromText(std::string text, int length, Done done);
 
-// A path that ends at a specific demon.
+// A path that ends at a specific level.
 void customFor(TrailLevel target, int length, Done done);
 
 // How many levels the Custom Trail will have by default.

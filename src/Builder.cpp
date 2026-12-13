@@ -1,6 +1,7 @@
 #include "Builder.hpp"
 #include "GdFetch.hpp"
 #include "Sheet.hpp"
+#include "Types.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <cmath>
@@ -12,14 +13,16 @@ using namespace geode::prelude;
 namespace {
     struct BuildState {
         std::shared_ptr<sheet::Table> table;
-        std::vector<double> wanted;
-        std::vector<std::vector<int>> candidates; // best first, one list per slot
+        std::vector<gdfetch::Info> pool;          // star-rated levels, most liked first within each difficulty
+        std::vector<double> wanted;               // the difficulty wanted for each slot
+        std::vector<std::vector<int>> candidates; // demon slots only (empty for star slots), best first
+        std::vector<int> starPick;                // star slots only: index into `pool`, or -1
         std::optional<TrailLevel> target;
         std::string title;
         builder::TrailCallback callback;
     };
 
-    // The best few levels near one wanted tier. Levels people enjoyed come first, and levels
+    // The best few demons near one wanted tier. Demons people enjoyed come first, and demons
     // you have not beaten yet come before ones you already have.
     std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip, size_t kWanted) {
         auto stats = GameStatsManager::sharedState();
@@ -44,6 +47,26 @@ namespace {
         return out;
     }
 
+    // The best liked star level near a wanted number of stars that isn't used yet.
+    int pickStar(std::vector<gdfetch::Info> const& pool, double want, std::set<int> const& used) {
+        auto stats = GameStatsManager::sharedState();
+        int best = -1;
+        double bestScore = 1e9;
+        for (size_t i = 0; i < pool.size(); i++) {
+            auto const& g = pool[i];
+            if (used.contains(g.id)) continue;
+            double gap = std::abs(static_cast<double>(g.stars) - want);
+            if (gap > 2.5) continue;
+            double score = gap - 0.45 * std::log10(static_cast<double>(std::max(g.likes, 10)));
+            if (stats && stats->hasCompletedOnlineLevel(g.id)) score += 2.0;
+            if (score < bestScore) {
+                bestScore = score;
+                best = static_cast<int>(i);
+            }
+        }
+        return best;
+    }
+
     void assemble(std::shared_ptr<BuildState> st, gdfetch::Result const& info) {
         std::set<int> used;
         if (st->target) used.insert(st->target->id);
@@ -52,6 +75,18 @@ namespace {
         trail.title = st->title;
 
         for (size_t slot = 0; slot < st->wanted.size(); slot++) {
+            if (!levelscale::isDemon(st->wanted[slot])) {
+                if (st->starPick[slot] < 0) continue;
+                auto const& g = st->pool[static_cast<size_t>(st->starPick[slot])];
+                TrailLevel lvl;
+                lvl.id = g.id;
+                lvl.name = g.name.empty() ? fmt::format("Level {}", g.id) : g.name;
+                lvl.creator = g.creator.empty() ? std::string("-") : g.creator;
+                lvl.rating = static_cast<double>(g.stars);
+                used.insert(g.id);
+                trail.levels.push_back(std::move(lvl));
+                continue;
+            }
             for (int id : st->candidates[slot]) {
                 if (used.contains(id)) continue;
                 auto it = info.find(id);
@@ -63,7 +98,7 @@ namespace {
                 lvl.id = id;
                 lvl.name = g.name.empty() ? fmt::format("Level {}", id) : g.name;
                 lvl.creator = g.creator.empty() ? std::string("-") : g.creator;
-                lvl.rating = st->table->at(id).tier;
+                lvl.rating = levelscale::demonRating(st->table->at(id).tier);
                 used.insert(id);
                 trail.levels.push_back(std::move(lvl));
                 break;
@@ -76,10 +111,66 @@ namespace {
         if (st->target) trail.levels.push_back(*st->target);
 
         if (trail.levels.empty() || (trail.levels.size() < 2 && st->wanted.size() > 1)) {
-            st->callback(false, {}, "Couldn't find enough demons for this trail. Try again.");
+            st->callback(false, {}, "Couldn't find enough levels for this trail. Try again.");
             return;
         }
         st->callback(true, std::move(trail), "");
+    }
+
+    // last step: pick the demons (asking GD about them) and put the trail together
+    void finishWithDemons(std::shared_ptr<BuildState> st) {
+        std::set<int> skip;
+        if (st->target) skip.insert(st->target->id);
+        std::vector<int> ask;
+        // long trails look at fewer candidates per slot, so loading stays quick
+        size_t perSlot = st->wanted.size() > 16 ? 3 : (st->wanted.size() > 10 ? 4 : 6);
+        for (size_t slot = 0; slot < st->wanted.size(); slot++) {
+            if (st->starPick[slot] >= 0 || !levelscale::isDemon(st->wanted[slot])) {
+                st->candidates.emplace_back();
+                continue;
+            }
+            double wantTier = std::max(1.0, levelscale::tierOf(st->wanted[slot]));
+            auto list = pickCandidates(*st->table, wantTier, skip, perSlot);
+            // each slot gets its own demons, so neighbouring slots never fight over one
+            for (int id : list) {
+                ask.push_back(id);
+                skip.insert(id);
+            }
+            st->candidates.push_back(std::move(list));
+        }
+        if (ask.empty()) {
+            assemble(st, {});
+            return;
+        }
+
+        gdfetch::run(std::move(ask), [st](bool ok, gdfetch::Result info) {
+            if (!ok) {
+                st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
+                return;
+            }
+            assemble(st, info);
+        });
+    }
+
+    // step 2: the demon list, if any slot needs a demon
+    void withSheet(std::shared_ptr<BuildState> st) {
+        bool anyDemon = false;
+        for (size_t i = 0; i < st->wanted.size(); i++) {
+            if (levelscale::isDemon(st->wanted[i])) anyDemon = true;
+        }
+        if (!anyDemon) {
+            for (size_t i = 0; i < st->wanted.size(); i++) st->candidates.emplace_back();
+            assemble(st, {});
+            return;
+        }
+        sheet::load([st](sheet::Result result) {
+            if (!result.table) {
+                st->callback(false, {}, result.error);
+                return;
+            }
+            st->table = result.table;
+            finishWithDemons(st);
+        });
     }
 }
 
@@ -91,53 +182,48 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
     st->callback = std::move(callback);
 
     if (from > to) std::swap(from, to);
-    from = std::max(from, 1.0);
+    from = std::max(from, levelscale::kLowest);
+    to = std::max(to, from);
     count = std::max(count, 1);
 
+    // slots are spread evenly on the stretched scale, so the star levels get a fair share
+    double zFrom = levelscale::stretch(from), zTo = levelscale::stretch(to);
     int steps = target ? count - 1 : count;
     for (int i = 0; i < steps; i++) {
-        double t;
+        double z;
         if (target) {
             // steps start at `from` and climb to just below the target
-            t = steps <= 1 ? from : from + (to - from) * i / steps;
+            z = steps <= 1 ? zFrom : zFrom + (zTo - zFrom) * i / steps;
         } else {
-            t = steps <= 1 ? from : from + (to - from) * i / (steps - 1);
+            z = steps <= 1 ? zFrom : zFrom + (zTo - zFrom) * i / (steps - 1);
         }
-        st->wanted.push_back(t);
+        st->wanted.push_back(levelscale::unstretch(z));
+    }
+    st->starPick.assign(st->wanted.size(), -1);
+
+    bool anyStar = false;
+    for (double w : st->wanted) {
+        if (!levelscale::isDemon(w)) anyStar = true;
+    }
+    if (!anyStar) {
+        withSheet(st);
+        return;
     }
 
-    sheet::load([st](sheet::Result result) {
-        if (!result.table) {
-            st->callback(false, {}, result.error);
+    gdfetch::rated([st](bool ok, std::vector<gdfetch::Info> pool) {
+        if (!ok || pool.empty()) {
+            st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
             return;
         }
-        st->table = result.table;
-
-        std::set<int> skip;
-        if (st->target) skip.insert(st->target->id);
-        std::vector<int> ask;
-        // long trails look at fewer candidates per slot, so loading stays quick
-        size_t perSlot = st->wanted.size() > 16 ? 3 : (st->wanted.size() > 10 ? 4 : 6);
-        for (double want : st->wanted) {
-            auto list = pickCandidates(*st->table, want, skip, perSlot);
-            // each slot gets its own levels, so neighbouring slots never fight over one
-            for (int id : list) {
-                ask.push_back(id);
-                skip.insert(id);
-            }
-            st->candidates.push_back(std::move(list));
+        st->pool = std::move(pool);
+        std::set<int> used;
+        if (st->target) used.insert(st->target->id);
+        for (size_t i = 0; i < st->wanted.size(); i++) {
+            if (levelscale::isDemon(st->wanted[i])) continue;
+            int pick = pickStar(st->pool, st->wanted[i], used);
+            st->starPick[i] = pick;
+            if (pick >= 0) used.insert(st->pool[static_cast<size_t>(pick)].id);
         }
-        if (ask.empty()) {
-            st->callback(false, {}, "Couldn't find any demons for this trail.");
-            return;
-        }
-
-        gdfetch::run(std::move(ask), [st](bool ok, gdfetch::Result info) {
-            if (!ok) {
-                st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
-                return;
-            }
-            assemble(st, info);
-        });
+        withSheet(st);
     });
 }

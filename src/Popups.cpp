@@ -25,7 +25,7 @@ namespace {
             this->setTitle("Custom Trail");
             m_count = flows::savedLength();
 
-            auto hint = CCLabelBMFont::create("Level ID of the demon to train for", "goldFont.fnt");
+            auto hint = CCLabelBMFont::create("Level ID of the level to train for", "goldFont.fnt");
             hint->setScale(0.55f);
             m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 62));
 

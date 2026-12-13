@@ -34,11 +34,16 @@ void openLevelSearch(std::string const& query);
 
 void showError(std::string const& message);
 
+// How hard a level is, in words: "Hard - 4 stars" or "Tier 12.3" (see Types.hpp for the scale).
 std::string tierText(double rating);
 
-// A colour for a tier: green (easy) through yellow, orange and red to purple (the hardest).
+// A shorter version for ranges: "4 stars" or "Tier 12.3".
+std::string tierShort(double rating);
+
+// A colour for a level: blue and green for the easy star levels, then yellow, orange and red,
+// and for demons green through purple.
 cocos2d::ccColor3B tierColor(double rating);
-// A rough name for a tier, used for labels ("Easy", "Medium", ...).
+// A rough name for a difficulty, used for labels ("Easy", "Insane", "Hard Demon", ...).
 std::string tierName(double rating);
 
 // Looks for a startpos copy of a level and opens the search results. It searches the level's name

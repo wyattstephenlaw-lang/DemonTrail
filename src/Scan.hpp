@@ -5,13 +5,13 @@
 #include <string>
 #include <vector>
 
-// Finds the classic demons you have beaten: reads every level your save says you completed
-// and checks each one on GDDL. Answers are remembered, so only new levels need checking later.
+// Finds the rated levels you have beaten: reads every level your save says you completed,
+// asks the game for its stars, and checks demons on GDDL for their tier. Answers are remembered, so only new levels need checking later.
 namespace scan {
 
 struct Beaten {
     int id = 0;
-    double rating = 0.0;
+    double rating = 0.0;      // see Types.hpp for the scale
     std::string name;
 };
 
@@ -36,23 +36,24 @@ void run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr<bool>
 // Forget everything that was looked up, so the next run checks every level again.
 void clearCache();
 
-// Every classic demon in your save that is already known.
-std::vector<Beaten> beatenDemons();
+// Every rated classic level in your save that is already known (stars, or 10 + GDDL tier).
+std::vector<Beaten> beatenLevels();
 
 }
 
 struct Skill {
-    double rating = 0.0;          // estimated level on the GDDL scale (0 = no demons yet)
+    double rating = 0.0;          // estimated level on the scale in Types.hpp (0 = nothing beaten yet)
     int beaten = 0;
-    std::array<int, 8> perBand{}; // beaten demons in tiers 1-5, 6-10, ... 36-39
+    std::array<int, 8> perBand{}; // beaten levels per band, see skill::kBandLo / kBandHi
     double hardestRating = 0.0;
     std::string hardestName;
 };
 
 namespace skill {
     constexpr int kBands = 8;
-    constexpr int kBandLo[kBands] = {1, 6, 11, 16, 21, 26, 31, 36};
-    constexpr int kBandHi[kBands] = {5, 10, 15, 20, 25, 30, 35, 39};
+    // 2-3 stars, 4-5, 6-7, 8-9, then demon tiers 1-10, 11-20, 21-30, 31-39
+    constexpr int kBandLo[kBands] = {2, 4, 6, 8, 11, 21, 31, 41};
+    constexpr int kBandHi[kBands] = {3, 5, 7, 9, 20, 30, 40, 49};
 
     Skill compute(std::vector<scan::Beaten> const& beaten);
 

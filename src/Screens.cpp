@@ -1,8 +1,10 @@
 #include "Screens.hpp"
 #include "Deco.hpp"
+#include "Draw.hpp"
 #include "Popups.hpp"
 #include "Saved.hpp"
 #include "Scan.hpp"
+#include "Scenery.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
@@ -38,7 +40,7 @@ namespace {
             ui::addFrame(this);
             ui::addBackButton(this, menu_selector(ScanLayer::onBack));
 
-            auto title = CCLabelBMFont::create("Reading your demons", "bigFont.fnt");
+            auto title = CCLabelBMFont::create("Reading your levels", "bigFont.fnt");
             title->setScale(0.8f);
             title->setPosition({size.width / 2.f, size.height - 45.f});
             this->addChild(title);
@@ -154,7 +156,7 @@ namespace {
             m_percent->setString(fmt::format("{}%", static_cast<int>(p.fraction * 100.f)).c_str());
             m_status->setString(p.status.c_str());
             m_section->setString(p.section.c_str());
-            m_found->setString(fmt::format("Classic demons found: {}", p.demonsFound).c_str());
+            m_found->setString(fmt::format("Rated levels found: {}", p.demonsFound).c_str());
             m_latest->setString(p.note.c_str());
         }
 
@@ -189,6 +191,67 @@ namespace {
 
     // ================================================================ main menu of the mod
 
+    // The sky and floating island behind the main trail page, a small copy of the trail map.
+    void paintHubScene(CCLayer* layer, CCSize size) {
+        float W = size.width, H = size.height, cx = W / 2.f;
+        scenery::sky(layer, W, H, -20);
+        scenery::sun(layer, ccp(W * 0.86f, H - 44.f), 0.8f, -19);
+
+        auto drift = [&](CCNode* node, float y, float speed, float startX, float margin) {
+            node->setPosition({startX, y});
+            float full = (W + margin * 2.f) / speed;
+            node->runAction(CCSequence::create(
+                CCMoveTo::create(std::max(0.1f, (W + margin - startX) / speed), ccp(W + margin, y)),
+                CCPlace::create(ccp(-margin, y)),
+                CCRepeatForever::create(CCSequence::create(
+                    CCMoveTo::create(full, ccp(W + margin, y)),
+                    CCPlace::create(ccp(-margin, y)), nullptr)),
+                nullptr));
+        };
+        float cloudY[] = {H - 58.f, H - 110.f, 168.f, 118.f};
+        float cloudX[] = {W * 0.2f, W * 0.62f, W * 0.08f, W * 0.78f};
+        for (int i = 0; i < 4; i++) {
+            auto cloud = scenery::cloud(0.8f + 0.25f * static_cast<float>(i % 2), i < 2 ? 0.3f : 0.1f);
+            layer->addChild(cloud, -17);
+            drift(cloud, cloudY[i], 5.f + 2.f * static_cast<float>(i), cloudX[i], 90.f);
+        }
+        auto leftIslet = scenery::islet(0.8f, 11, true);
+        leftIslet->setPosition({52.f, 232.f});
+        layer->addChild(leftIslet, -16);
+        auto rightIslet = scenery::islet(0.6f, 5, true);
+        rightIslet->setPosition({W - 58.f, 212.f});
+        layer->addChild(rightIslet, -16);
+
+        float baseY = 72.f, ry = 20.f, rx = 232.f;
+        scenery::island(layer, cx, baseY, rx, ry, 56.f, -12, -8);
+
+        auto peaks = CCDrawNode::create();
+        layer->addChild(peaks, -11);
+        scenery::sidePeak(peaks, ccp(cx - 150.f, baseY + 84.f), 100.f, baseY, 0.3f);
+        scenery::sidePeak(peaks, ccp(cx + 156.f, baseY + 70.f), 92.f, baseY, 0.3f);
+        scenery::sidePeak(peaks, ccp(cx, baseY + 128.f), 156.f, baseY, 0.3f);
+        for (int i = 0; i < 6; i++) {
+            bool left = i % 2 == 0;
+            float u = 150.f + 60.f * draw::noise(i, 3);
+            draw::pine(peaks, cx + (left ? -u : u), baseY + 4.f + 8.f * draw::noise(i, 4), 0.8f + 0.3f * draw::noise(i, 5), true);
+        }
+        // the flag on top
+        auto pole = CCDrawNode::create();
+        draw::seg(pole, ccp(cx, baseY + 122.f), ccp(cx, baseY + 154.f), 1.6f, draw::col(0, 0, 0));
+        draw::seg(pole, ccp(cx, baseY + 122.f), ccp(cx, baseY + 154.f), 0.8f, draw::col(255, 255, 255));
+        draw::poly(pole, {ccp(-1.f + cx, baseY + 153.f), ccp(cx + 20.f, baseY + 147.f), ccp(cx - 1.f, baseY + 140.f)}, draw::col(0, 0, 0));
+        draw::poly(pole, {ccp(cx + 0.5f, baseY + 152.f), ccp(cx + 17.f, baseY + 147.f), ccp(cx + 0.5f, baseY + 141.5f)}, draw::col(236, 52, 52));
+        layer->addChild(pole, -10);
+        // pines on the front of the grass
+        auto front = CCDrawNode::create();
+        layer->addChild(front, -7);
+        for (int i = 0; i < 6; i++) {
+            bool left = i % 2 == 0;
+            float u = 90.f + 120.f * draw::noise(i, 8);
+            draw::pine(front, cx + (left ? -u : u), baseY - 4.f - 9.f * draw::noise(i, 9), 0.75f + 0.3f * draw::noise(i, 10), true);
+        }
+    }
+
     class HubLayer : public CCLayer {
     protected:
         CCLabelBMFont* m_info = nullptr;
@@ -199,11 +262,11 @@ namespace {
             if (!CCLayer::init()) return false;
             this->setKeypadEnabled(true);
             auto size = CCDirector::get()->getWinSize();
-            ui::addFrame(this);
+            paintHubScene(this, size);
             ui::addBackButton(this, menu_selector(HubLayer::onBack));
 
-            auto title = CCLabelBMFont::create("Trail", "bigFont.fnt");
-            title->setScale(1.0f);
+            auto title = CCLabelBMFont::create("Level Trails", "bigFont.fnt");
+            title->setScale(0.9f);
             title->setPosition({size.width / 2.f, size.height - 32.f});
             this->addChild(title);
 
@@ -242,9 +305,9 @@ namespace {
             }
 
             auto version = CCLabelBMFont::create(
-                fmt::format("Demon Trails v{}", Mod::get()->getVersion().toVString()).c_str(), "chatFont.fnt");
+                fmt::format("Level Trails v{}", Mod::get()->getVersion().toVString()).c_str(), "chatFont.fnt");
             version->setScale(0.55f);
-            version->setOpacity(150);
+            version->setOpacity(210);
             version->setPosition({size.width / 2.f, 10.f});
             this->addChild(version);
 
@@ -253,16 +316,16 @@ namespace {
         }
 
         void refresh() {
-            auto beaten = scan::beatenDemons();
+            auto beaten = scan::beatenLevels();
             auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
             if (sk.beaten == 0 && level <= 0.0) {
-                m_info->setString("No classic demons found yet");
+                m_info->setString("No rated levels found yet");
                 m_info2->setString("Your trails will start from the very beginning.");
             } else {
                 bool manual = skill::manualRating() > 0.0;
                 m_info->setString(fmt::format("Your level: {}{}", ui::tierText(level), manual ? " (set by you)" : "").c_str());
-                m_info2->setString(fmt::format("{} classic demons beaten. Hardest: {}",
+                m_info2->setString(fmt::format("{} rated levels beaten. Hardest: {}",
                     sk.beaten, sk.hardestName.empty() ? std::string("-") : sk.hardestName).c_str());
             }
         }
@@ -697,7 +760,7 @@ namespace {
                 m_rows->addChild(name, 2);
 
                 auto info = ui::fitLabel(
-                    fmt::format("{} levels   Tier {:.1f} to {:.1f}", count, t.levels.front().rating, t.levels.back().rating),
+                    fmt::format("{} levels   {} to {}", count, ui::tierShort(t.levels.front().rating), ui::tierShort(t.levels.back().rating)),
                     "chatFont.fnt", 0.7f, 190.f);
                 info->setAnchorPoint({0.f, 0.5f});
                 info->setColor({214, 214, 214});
@@ -800,7 +863,7 @@ namespace {
             this->addChild(m_dynamic);
 
             auto size = CCDirector::get()->getWinSize();
-            auto beaten = scan::beatenDemons();
+            auto beaten = scan::beatenLevels();
             auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
             bool manual = skill::manualRating() > 0.0;
@@ -857,7 +920,7 @@ namespace {
             ring(26.f, c4(tint, 0.14f, 1.f));
             m_dynamic->addChild(badge, 1);
 
-            auto number = ui::fitLabel(level > 0.0 ? fmt::format("{:.1f}", level) : std::string("-"), "bigFont.fnt", 0.85f, 52.f);
+            auto number = ui::fitLabel(level > 0.0 ? ui::tierShort(level) : std::string("-"), "bigFont.fnt", 0.6f, 56.f);
             number->setPosition(bc);
             m_dynamic->addChild(number, 2);
 
@@ -891,7 +954,7 @@ namespace {
             m_dynamic->addChild(adj, 2);
 
             // ---- the chart
-            auto chartTitle = CCLabelBMFont::create("DEMONS BEATEN BY TIER", "goldFont.fnt");
+            auto chartTitle = CCLabelBMFont::create("LEVELS BEATEN BY DIFFICULTY", "goldFont.fnt");
             chartTitle->setScale(0.5f);
             chartTitle->setPosition({rx, cy + 88.f});
             m_dynamic->addChild(chartTitle, 2);
@@ -904,8 +967,11 @@ namespace {
                 float lo = static_cast<float>(skill::kBandLo[i]), hi = static_cast<float>(skill::kBandHi[i]);
                 auto bandColor = ui::tierColor((lo + hi) / 2.f);
 
-                auto name = CCLabelBMFont::create(fmt::format("{}-{}", skill::kBandLo[i], skill::kBandHi[i]).c_str(), "goldFont.fnt");
-                name->setScale(0.4f);
+                static char const* const bandNames[skill::kBands] = {
+                    "2-3 stars", "4-5 stars", "6-7 stars", "8-9 stars",
+                    "Tier 1-10", "Tier 11-20", "Tier 21-30", "Tier 31-39"};
+                auto name = CCLabelBMFont::create(bandNames[i], "goldFont.fnt");
+                name->setScale(0.36f);
                 name->setAnchorPoint({1.f, 0.5f});
                 name->setPosition({rx - rightW / 2.f + 46.f, y});
                 m_dynamic->addChild(name, 2);
@@ -925,24 +991,24 @@ namespace {
             // ---- the numbers underneath
             std::string hardest = sk.beaten > 0
                 ? fmt::format("Hardest: {}  ({})", sk.hardestName.empty() ? std::string("-") : sk.hardestName, ui::tierText(sk.hardestRating))
-                : std::string("No classic demons found yet");
+                : std::string("No rated levels found yet");
             auto hardLabel = ui::fitLabel(hardest, "chatFont.fnt", 0.8f, rightW - 20.f);
             hardLabel->setPosition({rx, cy - 74.f});
             m_dynamic->addChild(hardLabel, 2);
             auto totals = ui::fitLabel(
-                fmt::format("{} classic demons   -   {} of {} trail levels beaten", sk.beaten, trailBeaten, trailTotal),
+                fmt::format("{} rated levels   -   {} of {} trail levels beaten", sk.beaten, trailBeaten, trailTotal),
                 "chatFont.fnt", 0.72f, rightW - 20.f);
             totals->setColor({205, 205, 205});
             totals->setPosition({rx, cy - 90.f});
             m_dynamic->addChild(totals, 2);
 
-            auto recheck = ui::textButton("Recheck my demons", 130, this, menu_selector(TrailStatsLayer::onRecheck), "GJ_button_01.png", 0.55f, 24.f);
+            auto recheck = ui::textButton("Recheck my levels", 130, this, menu_selector(TrailStatsLayer::onRecheck), "GJ_button_01.png", 0.55f, 24.f);
             recheck->setPosition({size.width / 2.f, 22.f});
             menu->addChild(recheck);
         }
 
         double current() {
-            auto sk = skill::compute(scan::beatenDemons());
+            auto sk = skill::compute(scan::beatenLevels());
             return skill::effective(sk);
         }
 
@@ -958,11 +1024,15 @@ namespace {
         }
 
         void onLower(CCObject*) {
-            skill::setManualRating(std::max(1.0, this->current() - 1.0));
+            double now = this->current();
+            double next = now <= 2.0 ? 2.0 : (now <= 11.0 && now > 9.0 ? 9.0 : now - 1.0);
+            skill::setManualRating(next);
             this->rebuild();
         }
         void onHigher(CCObject*) {
-            skill::setManualRating(std::min(39.0, this->current() + 1.0));
+            double now = this->current();
+            double next = now <= 0.0 ? 2.0 : (now >= 9.0 && now < 11.0 ? 11.0 : now + 1.0);
+            skill::setManualRating(std::min(49.0, next));
             this->rebuild();
         }
         void onAuto(CCObject*) {

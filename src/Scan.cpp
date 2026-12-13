@@ -1,5 +1,6 @@
 #include "Scan.hpp"
 #include "Sheet.hpp"
+#include "Types.hpp"
 #include "Timer.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
@@ -14,7 +15,8 @@
 using namespace geode::prelude;
 
 namespace {
-    // id -> (rating, name). rating < 0 means "not a classic demon".
+    // id -> (rating, name). The rating is on the scale from Types.hpp (stars, or 10 + GDDL tier).
+    // A rating below 0 means "does not count": not rated, an auto level, a platformer, or gone.
     struct Known {
         double rating = -1.0;
         std::string name;
@@ -173,7 +175,7 @@ namespace {
             p.fraction = 0.35f + 0.65f * a;
             int first = std::min(n, st->aDone + 1);
             int last = std::min(n, st->aDone + 10);
-            p.status = fmt::format("Checking demons {}-{} of {}", first, last, n);
+            p.status = fmt::format("Checking levels {}-{} of {}", first, last, n);
             p.section = "Step 3 of 3";
             p.note = !st->note.empty() ? st->note
                 : (st->lastDemon.empty() ? std::string() : fmt::format("Latest: {}", st->lastDemon));
@@ -194,12 +196,12 @@ namespace {
         cache()[id] = Known{};
     }
 
-    void rememberDemon(std::shared_ptr<RunState> const& st, int id, std::string name) {
+    void rememberLevel(std::shared_ptr<RunState> const& st, int id, std::string name, double rating) {
         std::replace(name.begin(), name.end(), '|', ' ');
         std::replace(name.begin(), name.end(), '\n', ' ');
         if (name.empty()) name = fmt::format("Level {}", id);
         Known k;
-        k.rating = st->table->at(id).tier;
+        k.rating = rating;
         k.name = name;
         cache()[id] = std::move(k);
         st->confirmed++;
@@ -244,9 +246,22 @@ namespace {
                 for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
                     int id = lvl->m_levelID.value();
                     if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
-                    bool demon = lvl->m_demon.value() != 0 && !lvl->isPlatformer();
-                    if (demon) rememberDemon(st, id, std::string(lvl->m_levelName));
-                    else markNotDemon(id);
+                    if (lvl->isPlatformer()) { markNotDemon(id); continue; }
+                    bool demon = lvl->m_demon.value() != 0;
+                    int stars = lvl->m_stars.value();
+                    if (demon) {
+                        // demons are rated by GDDL; one that isn't on the list can't be placed
+                        if (st->table->contains(id)) {
+                            rememberLevel(st, id, std::string(lvl->m_levelName),
+                                levelscale::demonRating(st->table->at(id).tier));
+                        } else {
+                            markNotDemon(id);
+                        }
+                    } else if (stars >= 2 && stars <= 9 && !lvl->m_autoLevel) {
+                        rememberLevel(st, id, std::string(lvl->m_levelName), static_cast<double>(stars));
+                    } else {
+                        markNotDemon(id); // not rated, or an auto level
+                    }
                 }
                 for (int id : batch) {
                     if (!seen.contains(id)) markNotDemon(id); // deleted levels
@@ -267,8 +282,10 @@ namespace {
                 timer::after(2.f * st->batchTries, [st]() { stepA(st); });
                 return;
             }
-            // GD wouldn't answer: they are on the GDDL list, so count them as demons
-            for (int id : batch) rememberDemon(st, id, "");
+            // GD wouldn't answer: levels on the GDDL list still count as demons, the rest wait for next time
+            for (int id : batch) {
+                if (st->table->contains(id)) rememberLevel(st, id, "", levelscale::demonRating(st->table->at(id).tier));
+            }
             st->aDone += static_cast<int>(batch.size());
             st->aNext = last;
             st->batchTries = 0;
@@ -332,10 +349,8 @@ void scan::run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr
         st->table = result.table;
         st->stage = 1;
         report(st);
-        for (int id : st->todo) {
-            if (st->table->contains(id)) st->verify.push_back(id);
-            else markNotDemon(id);
-        }
+        // every level you completed gets looked up: demons for their GDDL tier, the rest for their stars
+        st->verify = st->todo;
         saveCache();
         st->stage = 2;
         report(st);
@@ -348,7 +363,7 @@ void scan::clearCache() {
     saveCache();
 }
 
-std::vector<scan::Beaten> scan::beatenDemons() {
+std::vector<scan::Beaten> scan::beatenLevels() {
     std::vector<Beaten> out;
     auto& known = cache();
     for (int id : completedIds()) {
@@ -379,8 +394,8 @@ Skill skill::compute(std::vector<scan::Beaten> const& beaten) {
     }
     if (ratings.empty()) return s;
 
-    // The k-th hardest demon you've beaten, so a couple of lucky hard ones among lots of
-    // easy ones don't make you a hard demon player. k grows as you beat more demons.
+    // The k-th hardest level you've beaten, so a couple of lucky hard ones among lots of
+    // easy ones don't make you a hard player. k grows as you beat more levels.
     std::sort(ratings.begin(), ratings.end(), std::greater<double>());
     size_t n = ratings.size();
     if (n < 3) {
@@ -400,7 +415,7 @@ double skill::manualRating() {
 
 void skill::setManualRating(double rating) {
     if (rating < 0.0) rating = 0.0;
-    if (rating > 39.0) rating = 39.0;
+    if (rating > 49.0) rating = 49.0;
     Mod::get()->setSavedValue<double>("skill.manual", rating);
 }
 

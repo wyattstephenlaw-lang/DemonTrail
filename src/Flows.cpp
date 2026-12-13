@@ -4,6 +4,7 @@
 #include "Scan.hpp"
 #include "Saved.hpp"
 #include "Sheet.hpp"
+#include "Types.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <cctype>
@@ -14,7 +15,7 @@ using namespace geode::prelude;
 
 namespace {
     double currentSkill() {
-        auto sk = skill::compute(scan::beatenDemons());
+        auto sk = skill::compute(scan::beatenLevels());
         return skill::effective(sk);
     }
 
@@ -58,7 +59,7 @@ namespace {
             bool done = gsm && gsm->hasCompletedOnlineLevel(l.id);
             if (done) continue;
             // the first level you haven't beaten: is it still a sensible next step?
-            return l.rating >= skillNow - 4.0;
+            return levelscale::stretch(l.rating) >= levelscale::stretch(skillNow) - 2.0;
         }
         return false; // everything is beaten: time for a new one
     }
@@ -85,7 +86,8 @@ void flows::yourTrail(Done done, bool fresh) {
         }
     }
 
-    double from = s > 0.0 ? s : 1.0;
+    // new players begin at the bottom (2 stars); everyone else at their own level
+    double from = s > 0.0 ? s : levelscale::kLowest;
 
     sheet::load([from, done = std::move(done)](sheet::Result result) mutable {
         if (!result.table) {
@@ -119,13 +121,13 @@ void flows::yourTrail(Done done, bool fresh) {
                     t.id = id;
                     t.name = g.name.empty() ? fmt::format("Level {}", id) : g.name;
                     t.creator = g.creator.empty() ? std::string("-") : g.creator;
-                    t.rating = table->at(id).tier;
+                    t.rating = levelscale::demonRating(table->at(id).tier);
                     summit = std::move(t);
                     break;
                 }
             }
-            double to = summit ? summit->rating : 39.0;
-            double start = std::min(from, to - 3.0);
+            double to = summit ? summit->rating : levelscale::kHighest;
+            double start = std::max(levelscale::kLowest, std::min(from, to - 3.0));
 
             builder::ladder(start, to, kYourLength, summit, "Your Trail",
                 [done = std::move(done)](bool ok, Trail trail, std::string error) mutable {
@@ -142,12 +144,16 @@ void flows::yourTrail(Done done, bool fresh) {
 void flows::customFor(TrailLevel target, int length, Done done) {
     length = std::clamp(length, 3, 25);
     double s = currentSkill();
-    double from;
+    // work on the stretched scale, so the star levels and the demons are measured the same way
+    double zMin = levelscale::stretch(levelscale::kLowest);
+    double zTarget = levelscale::stretch(target.rating);
+    double zSkill = s > 0.0 ? levelscale::stretch(s) : zMin;
+    double zFrom;
     // begin a little below your level, so the first level is an easy warm-up and never a stretch
-    if (s > 0.0 && s < target.rating - 1.0) from = std::max(1.0, s - 0.8);
-    else if (s > 0.0) from = std::max(1.0, std::min(s, target.rating * 0.5) - 0.8);
-    else from = 1.0;
-    from = std::min(from, std::max(1.0, target.rating - 1.5));
+    if (zSkill < zTarget - 1.0) zFrom = zSkill - 0.8;
+    else zFrom = zTarget - std::max(2.0, (zTarget - zMin) * 0.5);
+    zFrom = std::max(zMin, std::min(zFrom, zTarget - 1.0));
+    double from = levelscale::unstretch(zFrom);
 
     std::string title = fmt::format("{} Trail", target.name);
     builder::ladder(from, target.rating, length, target, title,
@@ -164,7 +170,7 @@ void flows::customFor(TrailLevel target, int length, Done done) {
 void flows::customFromText(std::string text, int length, Done done) {
     text = trim(text);
     if (!allDigits(text)) {
-        done(failure("Type the level ID of the demon first (numbers only)."));
+        done(failure("Type the level ID first (numbers only)."));
         return;
     }
     int id = std::stoi(text);
@@ -175,13 +181,10 @@ void flows::customFromText(std::string text, int length, Done done) {
             return;
         }
         auto it = result.table->find(id);
-        if (it == result.table->end()) {
-            done(failure("That level isn't on the GDDL list. It has to be a rated classic demon, so check the ID."));
-            return;
-        }
-        double tier = it->second.tier;
+        bool onSheet = it != result.table->end();
+        double tier = onSheet ? it->second.tier : 0.0;
 
-        gdfetch::run({id}, [id, tier, length, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
+        gdfetch::run({id}, [id, tier, onSheet, length, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
             if (!ok) {
                 done(failure("Geometry Dash's servers didn't answer. Try again in a moment."));
                 return;
@@ -191,15 +194,36 @@ void flows::customFromText(std::string text, int length, Done done) {
                 done(failure("Geometry Dash couldn't find that level. Is the ID right?"));
                 return;
             }
-            if (found->second.platformer) {
-                done(failure("That's a platformer demon. Trails only use classic demons."));
+            auto const& g = found->second;
+            if (g.platformer) {
+                done(failure("That's a platformer. Trails only use classic levels."));
+                return;
+            }
+            if (g.twoPlayer) {
+                done(failure("That's a 2-player level. Trails only use 1-player levels."));
+                return;
+            }
+            double rating;
+            if (g.demon) {
+                if (!onSheet) {
+                    done(failure("That demon isn't on the GDDL list yet, so I can't tell how hard it is. Try another one."));
+                    return;
+                }
+                rating = levelscale::demonRating(tier);
+            } else if (g.autoLevel) {
+                done(failure("That's an auto level. Trails only use levels with 2 or more stars."));
+                return;
+            } else if (g.stars >= 2 && g.stars <= 9) {
+                rating = static_cast<double>(g.stars);
+            } else {
+                done(failure("That level isn't rated (it has no stars), so it can't be on a trail."));
                 return;
             }
             TrailLevel target;
             target.id = id;
-            target.name = found->second.name.empty() ? fmt::format("Level {}", id) : found->second.name;
-            target.creator = found->second.creator.empty() ? std::string("-") : found->second.creator;
-            target.rating = tier;
+            target.name = g.name.empty() ? fmt::format("Level {}", id) : g.name;
+            target.creator = g.creator.empty() ? std::string("-") : g.creator;
+            target.rating = rating;
             customFor(std::move(target), length, std::move(done));
         });
     });

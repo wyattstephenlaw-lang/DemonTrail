@@ -125,7 +125,7 @@ class $modify(TrailCell, LevelCell) {
         float y = m_button->getPositionY();
 
         // a small label and a small button, right above the View / Get It button
-        auto text = fmt::format("#{}  Tier {:.1f}", entry->index, entry->level.rating);
+        auto text = fmt::format("#{}  {}", entry->index, ui::tierText(entry->level.rating));
         auto label = ui::fitLabel(text, "bigFont.fnt", 0.28f, 62.f);
         label->setPosition({x, y + 40.f});
         holder->addChild(label);
