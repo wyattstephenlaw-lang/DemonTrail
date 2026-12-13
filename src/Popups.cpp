@@ -1,4 +1,5 @@
 #include "Popups.hpp"
+#include "Choose.hpp"
 #include "Flows.hpp"
 #include "Scan.hpp"
 #include "Screens.hpp"
@@ -11,53 +12,128 @@
 using namespace geode::prelude;
 
 namespace {
+    // ============================================================ trail length
+
+    class LengthPopup : public Popup {
+    protected:
+        CCLabelBMFont* m_countLabel = nullptr;
+        int m_count = 0; // 0 = automatic
+        std::function<void()> m_changed;
+
+        bool init(std::function<void()> changed) {
+            if (!Popup::init(300.f, 170.f)) return false;
+            this->setTitle("Trail length");
+            m_changed = std::move(changed);
+            m_count = flows::savedLength();
+
+            m_countLabel = CCLabelBMFont::create("", "bigFont.fnt");
+            m_countLabel->setScale(0.8f);
+            m_mainLayer->addChildAtPosition(m_countLabel, Anchor::Center, ccp(0, 22));
+
+            struct Step { char const* text; int delta; float x; };
+            Step steps[4] = {{"-5", -5, -105.f}, {"-1", -1, -55.f}, {"+1", 1, 55.f}, {"+5", 5, 105.f}};
+            for (auto const& s : steps) {
+                auto btn = ui::textButton(s.text, 36, this, menu_selector(LengthPopup::onStep), "GJ_button_04.png", 0.7f, 26.f);
+                btn->setTag(s.delta);
+                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(s.x, 22));
+            }
+            auto autoBtn = ui::textButton("Automatic", 110, this, menu_selector(LengthPopup::onAuto), "GJ_button_01.png", 0.7f, 28.f);
+            m_buttonMenu->addChildAtPosition(autoBtn, Anchor::Center, ccp(0, -22));
+
+            auto note = CCLabelBMFont::create("Automatic picks the length from how far the goal is above your level.", "chatFont.fnt");
+            note->setScale(0.6f);
+            m_mainLayer->addChildAtPosition(note, Anchor::Center, ccp(0, -52));
+            this->show_();
+            return true;
+        }
+
+        void show_() {
+            m_countLabel->setString(m_count <= 0 ? "Auto" : std::to_string(m_count).c_str());
+        }
+
+    public:
+        static LengthPopup* create(std::function<void()> changed) {
+            auto ret = new LengthPopup();
+            if (ret->init(std::move(changed))) {
+                ret->autorelease();
+                return ret;
+            }
+            delete ret;
+            return nullptr;
+        }
+
+        void onStep(CCObject* sender) {
+            int delta = static_cast<CCNode*>(sender)->getTag();
+            if (m_count <= 0) m_count = 10;
+            m_count = std::clamp(m_count + delta, 3, 25);
+            this->apply();
+        }
+        void onAuto(CCObject*) {
+            m_count = 0;
+            this->apply();
+        }
+        void apply() {
+            flows::saveLength(m_count);
+            this->show_();
+            if (m_changed) m_changed();
+        }
+    };
+
     // ============================================================ Custom Trail
 
     class CustomPopup : public Popup {
     protected:
         TextInput* m_input = nullptr;
-        CCLabelBMFont* m_countLabel = nullptr;
-        int m_count = 10;
+        CCLabelBMFont* m_lengthLabel = nullptr;
         bool m_busy = false;
 
         bool init() {
-            if (!Popup::init(340.f, 230.f)) return false;
+            if (!Popup::init(340.f, 240.f)) return false;
             this->setTitle("Custom Trail");
-            m_count = flows::savedLength();
 
-            auto hint = CCLabelBMFont::create("Level ID of the level to train for", "goldFont.fnt");
+            auto hint = CCLabelBMFont::create("Pick the level you want to train for", "goldFont.fnt");
             hint->setScale(0.55f);
-            m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 62));
+            m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 78));
 
-            m_input = TextInput::create(260.f, "Level ID (required)", "bigFont.fnt");
+            auto chooseBtn = ui::textButton("Choose Level", 160, this, menu_selector(CustomPopup::onChoose), "GJ_button_01.png", 0.85f, 32.f);
+            m_buttonMenu->addChildAtPosition(chooseBtn, Anchor::Center, ccp(0, 46));
+
+            auto orLabel = CCLabelBMFont::create("or type its level ID", "goldFont.fnt");
+            orLabel->setScale(0.45f);
+            m_mainLayer->addChildAtPosition(orLabel, Anchor::Center, ccp(0, 14));
+
+            m_input = TextInput::create(220.f, "Level ID", "bigFont.fnt");
             m_input->setFilter("0123456789");
             m_input->setMaxCharCount(9);
-            m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0, 34));
+            m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0, -12));
 
-            auto lenTitle = CCLabelBMFont::create("Levels in the trail", "goldFont.fnt");
-            lenTitle->setScale(0.55f);
-            m_mainLayer->addChildAtPosition(lenTitle, Anchor::Center, ccp(0, -4));
-
-            m_countLabel = CCLabelBMFont::create("10", "bigFont.fnt");
-            m_countLabel->setScale(0.8f);
-            m_mainLayer->addChildAtPosition(m_countLabel, Anchor::Center, ccp(0, -30));
-            this->showCount();
-
-            struct Step { char const* text; int delta; float x; };
-            Step steps[4] = {{"-5", -5, -105.f}, {"-1", -1, -55.f}, {"+1", 1, 55.f}, {"+5", 5, 105.f}};
-            for (auto const& s : steps) {
-                auto btn = ui::textButton(s.text, 36, this, menu_selector(CustomPopup::onStep), "GJ_button_04.png", 0.7f, 26.f);
-                btn->setTag(s.delta);
-                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(s.x, -30));
-            }
+            m_lengthLabel = CCLabelBMFont::create("", "chatFont.fnt");
+            m_lengthLabel->setScale(0.7f);
+            m_lengthLabel->setColor({210, 210, 210});
+            m_mainLayer->addChildAtPosition(m_lengthLabel, Anchor::Center, ccp(0, -42));
+            this->showLength();
 
             auto go = ui::textButton("Make Trail", 120, this, menu_selector(CustomPopup::onGo), "GJ_button_01.png", 0.8f, 30.f);
-            m_buttonMenu->addChildAtPosition(go, Anchor::Center, ccp(0, -80));
+            m_buttonMenu->addChildAtPosition(go, Anchor::Center, ccp(0, -78));
+
+            // a small settings button in the corner, for choosing the number of levels yourself
+            CCSprite* gear = CCSprite::createWithSpriteFrameName("GJ_optionsBtn02_001.png");
+            if (!gear) gear = CCSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png");
+            CCMenuItemSpriteExtra* settings = nullptr;
+            if (gear) {
+                gear->setScale(0.62f);
+                settings = CCMenuItemSpriteExtra::create(gear, this, menu_selector(CustomPopup::onSettings));
+            } else {
+                settings = ui::textButton("Length", 50, this, menu_selector(CustomPopup::onSettings), "GJ_button_04.png", 0.5f, 20.f);
+            }
+            m_buttonMenu->addChildAtPosition(settings, Anchor::BottomLeft, ccp(24, 24));
             return true;
         }
 
-        void showCount() {
-            m_countLabel->setString(std::to_string(m_count).c_str());
+        void showLength() {
+            int n = flows::savedLength();
+            m_lengthLabel->setString(n <= 0 ? "Trail length: automatic (change it with the gear)"
+                : fmt::format("Trail length: {} levels (change it with the gear)", n).c_str());
         }
 
     public:
@@ -71,21 +147,26 @@ namespace {
             return nullptr;
         }
 
-        void onStep(CCObject* sender) {
-            auto item = static_cast<CCNode*>(sender);
-            m_count = std::clamp(m_count + item->getTag(), 3, 25);
-            flows::saveLength(m_count);
-            this->showCount();
+        void onSettings(CCObject*) {
+            Ref<CustomPopup> self = this;
+            if (auto p = LengthPopup::create([self]() { if (self->getParent()) self->showLength(); })) p->show();
+        }
+
+        void onChoose(CCObject*) {
+            // close this window, open GD's search, and let the next level you press "Choose" on be the goal
+            this->onClose(nullptr);
+            choose::begin();
+            auto scene = LevelSearchLayer::scene(0);
+            CCDirector::get()->pushScene(CCTransitionFade::create(0.4f, scene));
         }
 
         void onGo(CCObject*) {
             if (m_busy) return;
             m_busy = true;
-            flows::saveLength(m_count);
 
             Ref<LoadingCircle> circle = ui::busy(this);
             Ref<CustomPopup> self = this;
-            flows::customFromText(m_input->getString(), m_count, [circle, self](flows::Outcome out) {
+            flows::customFromText(m_input->getString(), flows::savedLength(), [circle, self](flows::Outcome out) {
                 circle->fadeAndRemove();
                 self->m_busy = false;
                 if (out.ok) {

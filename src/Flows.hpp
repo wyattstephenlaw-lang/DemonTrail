@@ -20,12 +20,13 @@ using Done = std::function<void(Outcome)>;
 void yourTrail(Done done, bool fresh = false);
 
 // A path of `length` levels that ends at the rated level with the ID in `text`.
+// A length of 0 means automatic: the further the goal is above your level, the longer the trail.
 void customFromText(std::string text, int length, Done done);
 
 // A path that ends at a specific level.
 void customFor(TrailLevel target, int length, Done done);
 
-// How many levels the Custom Trail will have by default.
+// How many levels the Custom Trail will have (0 = automatic).
 int savedLength();
 void saveLength(int length);
 

@@ -1,3 +1,8 @@
+# v1.4.2
+
+- Custom Trail: a **Choose Level** button opens GD's search, where the level buttons say "Choose". The level you choose becomes the goal of the trail (typing a level ID still works)
+- Custom Trail length is now automatic: the further the goal is above your level, the more levels of preparation. A small gear in the corner of the Custom Trail window lets you set your own number instead
+
 # v1.4.1
 
 - The Trail page is now just GD's dark blue background with simple blue mountains (no glowing path)

@@ -42,12 +42,12 @@ namespace {
 }
 
 int flows::savedLength() {
-    int v = Mod::get()->getSavedValue<int>("trail.length", 10);
-    return std::clamp(v, 3, 25);
+    int v = Mod::get()->getSavedValue<int>("trail.custom-length", 0);
+    return v <= 0 ? 0 : std::clamp(v, 3, 25);
 }
 
 void flows::saveLength(int length) {
-    Mod::get()->setSavedValue<int>("trail.length", std::clamp(length, 3, 25));
+    Mod::get()->setSavedValue<int>("trail.custom-length", length <= 0 ? 0 : std::clamp(length, 3, 25));
 }
 
 namespace {
@@ -179,8 +179,13 @@ void flows::yourTrail(Done done, bool fresh) {
 }
 
 void flows::customFor(TrailLevel target, int length, Done done) {
-    length = std::clamp(length, 3, 25);
     double s = currentSkill();
+    if (length <= 0) {
+        // automatic: the further the goal is above your level, the more levels of preparation
+        double gap = levelscale::stretch(target.rating) - (s > 0.0 ? levelscale::stretch(s) : levelscale::stretch(levelscale::kLowest));
+        length = 3 + static_cast<int>(std::lround(std::max(0.0, gap) * 1.1));
+    }
+    length = std::clamp(length, 3, 25);
     // work on the stretched scale, so the star levels and the demons are measured the same way
     double zMin = levelscale::stretch(levelscale::kLowest);
     double zTarget = levelscale::stretch(target.rating);

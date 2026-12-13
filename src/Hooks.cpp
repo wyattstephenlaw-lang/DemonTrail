@@ -1,3 +1,4 @@
+#include "Choose.hpp"
 #include "Deco.hpp"
 #include "Saved.hpp"
 #include "Screens.hpp"
@@ -5,8 +6,11 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CreatorLayer.hpp>
 #include <Geode/modify/LevelCell.hpp>
+#include <Geode/modify/LevelBrowserLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
+#include <Geode/modify/LevelSearchLayer.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/ui/Notification.hpp>
 #include <algorithm>
 
 using namespace geode::prelude;
@@ -109,8 +113,28 @@ class $modify(TrailCell, LevelCell) {
         ui::openStartpos(m_level->m_levelID.value(), name);
     }
 
+    // "Choose" mode of Custom Trail: this level becomes the goal
+    void onTrailChoose(CCObject*) {
+        if (!m_level) return;
+        if (m_level->isPlatformer()) {
+            Notification::create("That's a platformer. Pick a classic level.", NotificationIcon::Warning)->show();
+            return;
+        }
+        if (m_level->m_autoLevel || m_level->m_stars.value() < 2) {
+            Notification::create("Pick a rated level (2 or more stars).", NotificationIcon::Warning)->show();
+            return;
+        }
+        choose::pick(m_level->m_levelID.value());
+    }
+
     void loadCustomLevelCell() {
         LevelCell::loadCustomLevelCell();
+
+        if (choose::active() && m_level && m_button) {
+            if (auto spr = typeinfo_cast<ButtonSprite*>(m_button->getNormalImage())) spr->setString("Choose");
+            m_button->setTarget(this, menu_selector(TrailCell::onTrailChoose));
+            return;
+        }
 
         if (!deco::active() || !m_level || !m_mainMenu || !m_button) return;
         auto entry = deco::find(m_level->m_levelID.value());
@@ -162,6 +186,36 @@ class $modify(TrailInfoLayer, LevelInfoLayer) {
         btn->setID("startpos-button"_spr);
         menu->addChild(btn);
         menu->updateLayout();
+        return true;
+    }
+};
+
+// ---------------------------------------------------------------- "Choose" mode banners
+
+class $modify(ChooseSearchLayer, LevelSearchLayer) {
+    bool init(int type) {
+        if (!LevelSearchLayer::init(type)) return false;
+        if (choose::active()) {
+            auto size = CCDirector::get()->getWinSize();
+            auto label = CCLabelBMFont::create("Pick the level to train for: press Choose on it", "goldFont.fnt");
+            label->setScale(0.5f);
+            label->setPosition({size.width / 2.f, size.height - 10.f});
+            this->addChild(label, 50);
+        }
+        return true;
+    }
+};
+
+class $modify(ChooseBrowserLayer, LevelBrowserLayer) {
+    bool init(GJSearchObject* search) {
+        if (!LevelBrowserLayer::init(search)) return false;
+        if (choose::active()) {
+            auto size = CCDirector::get()->getWinSize();
+            auto label = CCLabelBMFont::create("Pick the level to train for: press Choose on it", "goldFont.fnt");
+            label->setScale(0.5f);
+            label->setPosition({size.width / 2.f, size.height - 10.f});
+            this->addChild(label, 50);
+        }
         return true;
     }
 };
