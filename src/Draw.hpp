@@ -30,7 +30,7 @@ inline void blob(cocos2d::CCDrawNode* node, cocos2d::CCPoint c, float rx, float 
     Pts p;
     for (int i = 0; i < segs; i++) {
         float a = 6.2831853f * static_cast<float>(i) / static_cast<float>(segs);
-        p.push_back(cocos2d::ccp(c.x + std::cos(a) * rx, c.y + std::sin(a) * ry));
+        p.push_back(ccp(c.x + std::cos(a) * rx, c.y + std::sin(a) * ry));
     }
     poly(node, std::move(p), color);
 }
@@ -44,8 +44,8 @@ inline void seg(cocos2d::CCDrawNode* node, cocos2d::CCPoint a, cocos2d::CCPoint 
     float len = std::sqrt(dx * dx + dy * dy);
     if (len < 0.001f) return;
     float nx = -dy / len * hw, ny = dx / len * hw;
-    poly(node, {cocos2d::ccp(a.x + nx, a.y + ny), cocos2d::ccp(b.x + nx, b.y + ny),
-                cocos2d::ccp(b.x - nx, b.y - ny), cocos2d::ccp(a.x - nx, a.y - ny)}, color);
+    poly(node, {ccp(a.x + nx, a.y + ny), ccp(b.x + nx, b.y + ny),
+                ccp(b.x - nx, b.y - ny), ccp(a.x - nx, a.y - ny)}, color);
 }
 
 // a thick line through several points; the joints are filled so there are no gaps
@@ -80,7 +80,6 @@ inline void fanFill(cocos2d::CCDrawNode* node, cocos2d::CCPoint center, Pts cons
 }
 
 inline void pine(cocos2d::CCDrawNode* node, float x, float y, float s, bool outline) {
-    using cocos2d::ccp;
     poly(node, {ccp(x - 1.3f * s, y), ccp(x + 1.3f * s, y), ccp(x + 1.3f * s, y + 5.f * s), ccp(x - 1.3f * s, y + 5.f * s)}, col(96, 64, 40));
     struct Layer { float half, base, height; cocos2d::ccColor4F color; };
     Layer const layers[] = {
