@@ -5,7 +5,9 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <set>
 
 using namespace geode::prelude;
 
@@ -141,6 +143,12 @@ namespace {
         std::vector<int> m_routeAt;       // where each stop sits in m_route
         std::vector<bool> m_beaten;
         int m_current = 0;                // levels beaten in a row from the start
+        std::set<int> m_forced;           // level ids you unlocked by clicking them three times
+        int m_unlockIndex = -1;
+        int m_unlockClicks = 0;
+        double m_unlockTime = 0.0;
+        CCLabelBMFont* m_sub = nullptr;
+        bool m_ready = false;
         CCDrawNode* m_gold = nullptr;
         CCNode* m_marker = nullptr;
         CCNode* m_tip = nullptr;
@@ -614,7 +622,8 @@ namespace {
 
         Vis visOf(int i) const {
             if (m_beaten[i]) return Vis::Beaten;
-            return i <= m_current ? Vis::Open : Vis::Locked;
+            if (i <= m_current || m_forced.contains(m_trail.levels[i].id)) return Vis::Open;
+            return Vis::Locked;
         }
 
         void showVis(int i, Vis v, bool animate) {
@@ -706,6 +715,7 @@ namespace {
             for (int i = 0; i < n; i++) m_beaten[i] = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
             m_current = 0;
             while (m_current < n && m_beaten[m_current]) m_current++;
+            for (int id : Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks")) m_forced.insert(id);
             int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
 
             // the shape of the mountain
@@ -852,6 +862,7 @@ namespace {
             }
             saved::setLastSeen(m_trail, m_current);
             saved::remember(m_trail);
+            m_ready = true;
 
             if (m_current >= n && n > 0) {
                 // the whole trail is done: fireworks at the summit now and then
@@ -999,6 +1010,7 @@ namespace {
                 sub->setScale(0.4f);
                 sub->setPosition({54.f, H - 38.f});
                 this->addChild(sub, 9);
+                m_sub = sub;
             }
 
             // the back arrow sits above the dark fade
@@ -1055,9 +1067,15 @@ namespace {
             bool locked = m_stops[index].vis == Vis::Locked;
 
             auto name = ui::fitLabel(fmt::format("{}. {}", index + 1, lvl.name), "bigFont.fnt", 0.46f, 210.f);
-            std::string detail = locked && index > 0
-                ? fmt::format("Beat {} to unlock", m_trail.levels[index - 1].name)
-                : fmt::format("by {}   {}", lvl.creator, ui::tierText(lvl.rating));
+            std::string detail;
+            if (locked && m_unlockIndex == index && m_unlockClicks > 0) {
+                int left = 3 - m_unlockClicks;
+                detail = fmt::format("Locked. Click {} more {} to unlock", left, left == 1 ? "time" : "times");
+            } else if (locked && index > 0) {
+                detail = fmt::format("Beat {} to unlock (or click 3 times)", m_trail.levels[index - 1].name);
+            } else {
+                detail = fmt::format("by {}   {}", lvl.creator, ui::tierText(lvl.rating));
+            }
             auto sub = ui::fitLabel(detail, "chatFont.fnt", 0.72f, 230.f);
             sub->setColor(locked ? ccColor3B{255, 170, 120} : ccColor3B{225, 225, 225});
 
@@ -1111,6 +1129,11 @@ namespace {
             return nullptr;
         }
 
+        void onEnter() override {
+            CCLayer::onEnter();
+            if (m_ready) this->refreshProgress();
+        }
+
         void update(float) override {
             if (m_following && m_marker) {
                 float maxScroll = std::max(0.f, m_Hc - m_H);
@@ -1140,7 +1163,19 @@ namespace {
             if (index < 0 || index >= static_cast<int>(m_stops.size())) return;
             auto& s = m_stops[index];
             if (s.vis == Vis::Locked) {
-                // not yet: a little shake and the reason
+                // three quick clicks unlock it anyway
+                double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                if (m_unlockIndex != index || now - m_unlockTime > 3.0) {
+                    m_unlockIndex = index;
+                    m_unlockClicks = 0;
+                }
+                m_unlockClicks++;
+                m_unlockTime = now;
+                if (m_unlockClicks >= 3) {
+                    this->forceUnlock(index);
+                    return;
+                }
+                // not yet: a little shake and how many clicks are left
                 s.item->stopAllActions();
                 s.item->runAction(CCSequence::create(
                     CCMoveBy::create(0.05f, ccp(-4.f, 0.f)), CCMoveBy::create(0.1f, ccp(8.f, 0.f)),
@@ -1159,6 +1194,50 @@ namespace {
                 this->showTip(index);
             }
 #endif
+        }
+
+        void forceUnlock(int index) {
+            m_unlockIndex = -1;
+            m_unlockClicks = 0;
+            int id = m_trail.levels[index].id;
+            m_forced.insert(id);
+            auto list = Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks");
+            if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+            if (list.size() > 600) list.erase(list.begin(), list.begin() + 100);
+            Mod::get()->setSavedValue<std::vector<int>>("forced-unlocks", list);
+
+            this->clearTip();
+            m_selected = -1;
+            showVis(index, m_beaten[index] ? Vis::Beaten : Vis::Open, true);
+            burst(m_stops[index].pos, 14, tierColor(m_trail.levels[index].rating), 40.f);
+            FMODAudioEngine::sharedEngine()->playEffect("achievement_01.ogg");
+            if (m_hover == index) this->showTip(index);
+        }
+
+        // you come back to this screen after playing a level: did you beat anything new?
+        void refreshProgress() {
+            int n = static_cast<int>(m_trail.levels.size());
+            auto gsm = GameStatsManager::sharedState();
+            std::vector<bool> now(n, false);
+            for (int i = 0; i < n; i++) now[i] = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
+            if (now == m_beaten) return;
+            m_beaten = now;
+
+            int cur = 0;
+            while (cur < n && m_beaten[cur]) cur++;
+            int before = m_current;
+            int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
+            if (m_sub) {
+                m_sub->setString(fmt::format("{} / {} beaten   -   Tier {:.1f} to {:.1f}", beatenCount, n,
+                    m_trail.levels.front().rating, m_trail.levels.back().rating).c_str());
+            }
+            m_current = cur;
+            saved::setLastSeen(m_trail, m_current);
+            if (cur > before) {
+                this->playClimb(before);   // the marker walks up and the next level opens
+            } else {
+                for (int i = 0; i < n; i++) showVis(i, visOf(i), false);
+            }
         }
 
         void open(int index) {

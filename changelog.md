@@ -1,3 +1,8 @@
+# v1.2.1
+
+- Click a locked level three times to unlock it. The hint under the level name counts down ("Locked. Click 2 more times to unlock")
+- The map now updates when you come back from playing a level: if you beat the level you were on, the player climbs to the next one and it unlocks
+
 # v1.2.0
 
 - Your Trail is now a long climb: it starts at your level and goes all the way up to the hardest demon on the list. It is kept between visits, so it doesn't change while you climb it (press New on its map to build a fresh one)
