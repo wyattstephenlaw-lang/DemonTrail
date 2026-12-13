@@ -146,6 +146,8 @@ namespace {
         std::string lastDemon;
         bool anyAnswer = false;           // GD answered at least one request, so the connection works
         std::vector<int> unanswered;      // levels from batches GD never answered (probably deleted)
+        std::vector<int> probeIds;        // levels GD has answered about, used to test the connection
+        int rateWaits = 0;                // how many times in a row GD seemed to be limiting requests
         std::string note;
         std::string error;
         scan::ProgressCallback onProgress;
@@ -210,6 +212,66 @@ namespace {
         st->lastDemon = name;
     }
 
+    void stepA(std::shared_ptr<RunState> st);
+
+    // GD stopped answering. Keep the pace gentle and wait it out instead of hammering the servers,
+    // and give up (with the progress saved) if it goes on for minutes.
+    void rateLimited(std::shared_ptr<RunState> st) {
+        if (++st->rateWaits > 4) {
+            st->error = "Geometry Dash is limiting how fast levels can be checked. Your progress is saved. "
+                        "Wait a few minutes, then press Try again (or Continue to skip).";
+            finishRun(st);
+            return;
+        }
+        st->batchTries = 0;
+        float wait = 20.f * static_cast<float>(st->rateWaits);
+        st->note = fmt::format("Geometry Dash is limiting requests. Waiting {} seconds...", static_cast<int>(wait));
+        report(st);
+        timer::after(wait, [st]() { stepA(st); });
+    }
+
+    // A batch failed twice. Is it these levels (deleted), or is GD not answering at all?
+    // Ask about one level that GD answered for earlier to find out.
+    void afterFailure(std::shared_ptr<RunState> st, std::vector<int> batch, size_t last) {
+        if (st->probeIds.empty()) {
+            rateLimited(st);
+            return;
+        }
+        int probe = st->probeIds.back();
+        st->probeIds.pop_back();
+        int serial = ++st->serial;
+        auto handle = [st, batch, last, serial, probe](bool ok, CCArray* levels) {
+            if (serial != st->serial || isCancelled(st)) return;
+            st->serial++;
+            bool alive = false;
+            if (ok && levels) {
+                for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
+                    if (lvl->m_levelID.value() == probe) alive = true;
+                }
+            }
+            if (!alive) {
+                rateLimited(st);
+                return;
+            }
+            // GD is answering: these levels are simply gone. Sheet demons still count.
+            st->rateWaits = 0;
+            for (int id : batch) {
+                if (st->table->contains(id)) rememberLevel(st, id, "", levelscale::demonRating(st->table->at(id).tier));
+                else st->unanswered.push_back(id);
+            }
+            st->aDone += static_cast<int>(batch.size());
+            st->aNext = last;
+            st->batchTries = 0;
+            report(st);
+            saveCache();
+            timer::after(0.6f, [st]() { stepA(st); });
+        };
+        st->loader->request({probe}, handle);
+        timer::after(20.f, [st, serial, handle]() {
+            if (serial == st->serial && !isCancelled(st)) handle(false, nullptr);
+        });
+    }
+
     // ---- step 3: ask GD about the levels that are on GDDL (10 per request), to drop platformers
     //      and to get the proper level name
     void stepA(std::shared_ptr<RunState> st) {
@@ -254,6 +316,10 @@ namespace {
 
             if (ok && usable) {
                 st->anyAnswer = true;
+                st->rateWaits = 0;
+                for (int id : seen) {
+                    if (st->probeIds.size() < 60 && std::find(batch.begin(), batch.end(), id) != batch.end()) st->probeIds.push_back(id);
+                }
                 for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
                     int id = lvl->m_levelID.value();
                     if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
@@ -283,7 +349,7 @@ namespace {
                 st->note.clear();
                 report(st);
                 saveCache();
-                timer::after(0.2f, [st]() { stepA(st); });
+                timer::after(0.6f, [st]() { stepA(st); });
                 return;
             }
 
@@ -299,27 +365,17 @@ namespace {
                 st->batchTries = 0;
                 report(st);
                 saveCache();
-                timer::after(0.2f, [st]() { stepA(st); });
+                timer::after(0.6f, [st]() { stepA(st); });
                 return;
             }
 
-            if (++st->batchTries < 3) {
+            if (++st->batchTries < 2) {
                 st->note = "Waiting for Geometry Dash's servers...";
                 report(st);
-                timer::after(2.f * st->batchTries, [st]() { stepA(st); });
+                timer::after(3.f, [st]() { stepA(st); });
                 return;
             }
-            // GD wouldn't answer: levels on the GDDL list still count as demons, the rest wait for next time
-            for (int id : batch) {
-                if (st->table->contains(id)) rememberLevel(st, id, "", levelscale::demonRating(st->table->at(id).tier));
-                else st->unanswered.push_back(id);
-            }
-            st->aDone += static_cast<int>(batch.size());
-            st->aNext = last;
-            st->batchTries = 0;
-            report(st);
-            saveCache();
-            timer::after(0.2f, [st]() { stepA(st); });
+            afterFailure(st, batch, last);
         };
 
         st->loader->request(batch, handle);

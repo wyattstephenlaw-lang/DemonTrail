@@ -1,3 +1,7 @@
+# v1.4.4
+
+- Fixed getting rate limited by Geometry Dash when you have beaten a lot of levels. The scan now goes at a gentler pace, and when GD stops answering it tells apart "those levels are deleted" from "the servers are limiting me": it waits (20 to 80 seconds, shown on screen) and tries again instead of hammering the servers. If GD keeps refusing, it stops with your progress saved, so Try again later carries on from where it left off
+
 # v1.4.3
 
 - The Rank screen now recommends a **next level to beat**: a rated level a little above your current level that you haven't beaten, picked from the best-liked ones. "Open level" takes you to it in GD, and "Another" gives you a different one
