@@ -379,7 +379,7 @@ Skill skill::compute(std::vector<scan::Beaten> const& beaten) {
     }
     if (ratings.empty()) return s;
 
-    // The k-th hardest demon you've beaten, so one or two lucky hard ones among lots of
+    // The k-th hardest demon you've beaten, so a couple of lucky hard ones among lots of
     // easy ones don't make you a hard demon player. k grows as you beat more demons.
     std::sort(ratings.begin(), ratings.end(), std::greater<double>());
     size_t n = ratings.size();
@@ -388,7 +388,7 @@ Skill skill::compute(std::vector<scan::Beaten> const& beaten) {
         for (double r : ratings) sum += r;
         s.rating = sum / n;
     } else {
-        size_t k = std::clamp<size_t>(n / 8, 3, 6);
+        size_t k = std::clamp<size_t>(n / 5, 3, 10);
         s.rating = ratings[k - 1];
     }
     return s;

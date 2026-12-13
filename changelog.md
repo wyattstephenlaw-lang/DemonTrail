@@ -1,3 +1,14 @@
+# v1.2.0
+
+- Your Trail is now a long climb: it starts at your level and goes all the way up to the hardest demon on the list. It is kept between visits, so it doesn't change while you climb it (press New on its map to build a fresh one)
+- Trails now start a little easier: your level is worked out more carefully, and custom trails begin a bit below it, so the first level is a warm-up
+- The mountain looks different as you climb: meadow, forest, rock, then snow, with a night sky, moon and northern lights, birds, trees, rocks, drifting clouds and a sign where the trail begins
+- Fixed the squares: the clouds, the level stops and the path are drawn properly now, and clouds pass in front of the mountain and behind the path stops
+- The back arrow is no longer hidden behind the dark bar on the map
+- Startpos: the button on list cells is much smaller, and the search now only keeps levels that use the same song as the real level, so a different level with the same name is left out
+- Saved Trails has a new look: a card for each trail with a progress bar
+- Stats is now a full screen with a level badge and a coloured chart
+
 # v1.1.0
 
 - New: Saved Trails. Custom trails are saved automatically, and any trail can be saved with the Save button

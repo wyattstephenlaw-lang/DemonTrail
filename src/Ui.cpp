@@ -1,5 +1,7 @@
 #include "Ui.hpp"
+#include "GdFetch.hpp"
 #include "Timer.hpp"
+#include <Geode/ui/Notification.hpp>
 #include <algorithm>
 
 using namespace geode::prelude;
@@ -95,7 +97,7 @@ CCMenu* ui::addBackButton(CCLayer* layer, SEL_MenuHandler selector) {
 
 LoadingCircle* ui::busy(CCNode* parent) {
     auto circle = LoadingCircle::create();
-    circle->m_parentLayer = typeinfo_cast<CCLayer*>(parent);
+    circle->m_parentLayer = parent ? typeinfo_cast<CCLayer*>(parent) : nullptr;
     circle->show();
     return circle;
 }
@@ -106,12 +108,89 @@ void ui::openLevelSearch(std::string const& query) {
     CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
 }
 
+namespace {
+    void openIdList(std::vector<int> const& ids) {
+        std::vector<std::string> strs;
+        for (size_t i = 0; i < ids.size() && i < 40; i++) strs.push_back(std::to_string(ids[i]));
+        auto search = GJSearchObject::create(SearchType::Type19, string::join(strs, ","));
+        auto scene = LevelBrowserLayer::scene(search);
+        CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
+    }
+
+    bool sameSong(gdfetch::Info const& a, gdfetch::Info const& b) {
+        if (a.songId != 0 || b.songId != 0) return a.songId == b.songId;
+        return a.audioTrack == b.audioTrack;
+    }
+}
+
+void ui::openStartpos(int levelId, std::string const& name) {
+    std::string query = name + " st";
+    Ref<LoadingCircle> circle = ui::busy(nullptr);
+
+    // first: which song does the real level use?
+    gdfetch::run({levelId}, [levelId, query, circle](bool ok, gdfetch::Result info) {
+        auto me = info.find(levelId);
+        bool haveSong = ok && me != info.end();
+        gdfetch::Info target = haveSong ? me->second : gdfetch::Info{};
+
+        gdfetch::search(query, [levelId, query, circle, haveSong, target](bool found, std::vector<gdfetch::Info> levels) {
+            circle->fadeAndRemove();
+            if (typeinfo_cast<CCTransitionScene*>(CCDirector::get()->getRunningScene())) return;
+
+            std::vector<int> ids;
+            if (found && haveSong) {
+                for (auto const& lvl : levels) {
+                    if (lvl.id == levelId) continue;
+                    if (sameSong(lvl, target)) ids.push_back(lvl.id);
+                }
+            }
+            if (!ids.empty()) {
+                openIdList(ids);
+                return;
+            }
+            if (found && haveSong) {
+                Notification::create("No startpos copy with the same song found, showing every result", NotificationIcon::Warning)->show();
+            }
+            ui::openLevelSearch(query);
+        });
+    });
+}
+
 void ui::showError(std::string const& message) {
     FLAlertLayer::create("Trail", message, "OK")->show();
 }
 
 std::string ui::tierText(double rating) {
     return fmt::format("Tier {:.1f}", rating);
+}
+
+ccColor3B ui::tierColor(double rating) {
+    struct Stop { double at; int r, g, b; };
+    static Stop const stops[] = {
+        {1.0, 110, 230, 60}, {9.0, 255, 224, 50}, {17.0, 255, 140, 40},
+        {25.0, 238, 60, 52}, {33.0, 190, 60, 220}, {39.0, 120, 70, 255},
+    };
+    if (rating <= stops[0].at) return {110, 230, 60};
+    for (size_t i = 1; i < std::size(stops); i++) {
+        if (rating <= stops[i].at) {
+            double t = (rating - stops[i - 1].at) / (stops[i].at - stops[i - 1].at);
+            auto mix = [&](int a, int b) { return static_cast<GLubyte>(a + (b - a) * t); };
+            return {mix(stops[i - 1].r, stops[i].r), mix(stops[i - 1].g, stops[i].g), mix(stops[i - 1].b, stops[i].b)};
+        }
+    }
+    return {120, 70, 255};
+}
+
+std::string ui::tierName(double rating) {
+    if (rating <= 0.0) return "Beginner";
+    if (rating < 6.0) return "Easy";
+    if (rating < 11.0) return "Medium";
+    if (rating < 16.0) return "Hard";
+    if (rating < 21.0) return "Insane";
+    if (rating < 26.0) return "Extreme";
+    if (rating < 31.0) return "Top Extreme";
+    if (rating < 36.0) return "Elite";
+    return "Legend";
 }
 
 void ui::pushLayer(CCLayer* layer) {

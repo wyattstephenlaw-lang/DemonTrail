@@ -2,6 +2,7 @@
 #include "Screens.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
+#include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 #include <algorithm>
 #include <cmath>
@@ -21,22 +22,96 @@ namespace {
         return ccColor4F{up(c.r), up(c.g), up(c.b), alpha};
     }
 
-    // green (easy) -> yellow -> orange -> red -> purple (extreme)
-    ccColor3B tierColor(double rating) {
-        struct Stop { double at; int r, g, b; };
-        static Stop const stops[] = {
-            {1.0, 110, 230, 60}, {9.0, 255, 224, 50}, {17.0, 255, 140, 40},
-            {25.0, 238, 60, 52}, {33.0, 190, 60, 220}, {39.0, 120, 70, 255},
+    ccColor3B tierColor(double rating) { return ui::tierColor(rating); }
+
+    // ---------------------------------------------------------------- drawing helpers
+    // Everything is drawn from filled polygons. (Round dots and round line ends come out as
+    // squares in this game, so they are never used.)
+
+    using Pts = std::vector<CCPoint>;
+
+    void poly(CCDrawNode* node, Pts pts, ccColor4F color) {
+        if (pts.size() < 3) return;
+        node->drawPolygon(pts.data(), static_cast<unsigned int>(pts.size()), color, 0.f, ccColor4F{0.f, 0.f, 0.f, 0.f});
+    }
+
+    void blob(CCDrawNode* node, CCPoint c, float rx, float ry, ccColor4F color, int segs = 22) {
+        Pts p;
+        for (int i = 0; i < segs; i++) {
+            float a = 6.2831853f * static_cast<float>(i) / static_cast<float>(segs);
+            p.push_back(ccp(c.x + std::cos(a) * rx, c.y + std::sin(a) * ry));
+        }
+        poly(node, std::move(p), color);
+    }
+
+    void disc(CCDrawNode* node, CCPoint c, float r, ccColor4F color, int segs = 22) {
+        blob(node, c, r, r, color, segs);
+    }
+
+    void seg(CCDrawNode* node, CCPoint a, CCPoint b, float hw, ccColor4F color) {
+        float dx = b.x - a.x, dy = b.y - a.y;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.001f) return;
+        float nx = -dy / len * hw, ny = dx / len * hw;
+        poly(node, {ccp(a.x + nx, a.y + ny), ccp(b.x + nx, b.y + ny), ccp(b.x - nx, b.y - ny), ccp(a.x - nx, a.y - ny)}, color);
+    }
+
+    // a thick line through several points; the joints are filled so there are no gaps
+    void strokeLine(CCDrawNode* node, Pts const& pts, float hw, ccColor4F color, bool joints = true) {
+        for (size_t i = 1; i < pts.size(); i++) seg(node, pts[i - 1], pts[i], hw, color);
+        if (joints && hw > 0.9f) {
+            for (auto const& p : pts) disc(node, p, hw, color, 10);
+        }
+    }
+
+    float noise(int a, int b = 0) {
+        float v = std::sin(static_cast<float>(a) * 12.9898f + static_cast<float>(b) * 78.233f) * 43758.5453f;
+        return v - std::floor(v);
+    }
+
+    ccColor3B mixC(ccColor3B a, ccColor3B b, float t) {
+        auto m = [&](GLubyte x, GLubyte y) { return static_cast<GLubyte>(x + (y - x) * t); };
+        return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b)};
+    }
+
+    // The colour of the mountain at a given height (0 = foot, 1 = summit): meadow, forest,
+    // bare rock, cold rock, then snow.
+    ccColor3B zoneColor(float f, bool lit) {
+        struct Zone { float at; ccColor3B lit, shade; };
+        static Zone const zones[] = {
+            {0.00f, {98, 150, 92}, {50, 92, 72}},
+            {0.22f, {126, 152, 100}, {64, 88, 76}},
+            {0.42f, {158, 138, 124}, {88, 72, 92}},
+            {0.64f, {150, 164, 206}, {76, 88, 148}},
+            {0.82f, {220, 230, 252}, {124, 140, 198}},
+            {1.00f, {252, 253, 255}, {178, 192, 238}},
         };
-        if (rating <= stops[0].at) return {110, 230, 60};
-        for (size_t i = 1; i < std::size(stops); i++) {
-            if (rating <= stops[i].at) {
-                double t = (rating - stops[i - 1].at) / (stops[i].at - stops[i - 1].at);
-                auto mix = [&](int a, int b) { return static_cast<GLubyte>(a + (b - a) * t); };
-                return {mix(stops[i - 1].r, stops[i].r), mix(stops[i - 1].g, stops[i].g), mix(stops[i - 1].b, stops[i].b)};
+        f = std::clamp(f, 0.f, 1.f);
+        for (size_t i = 1; i < std::size(zones); i++) {
+            if (f <= zones[i].at) {
+                float t = (f - zones[i - 1].at) / (zones[i].at - zones[i - 1].at);
+                return lit ? mixC(zones[i - 1].lit, zones[i].lit, t) : mixC(zones[i - 1].shade, zones[i].shade, t);
             }
         }
-        return {120, 70, 255};
+        return lit ? zones[std::size(zones) - 1].lit : zones[std::size(zones) - 1].shade;
+    }
+
+    void pine(CCDrawNode* node, float x, float y, float s, bool outline) {
+        poly(node, {ccp(x - 1.3f * s, y), ccp(x + 1.3f * s, y), ccp(x + 1.3f * s, y + 5.f * s), ccp(x - 1.3f * s, y + 5.f * s)}, col(72, 50, 36));
+        struct Tier { float half, base, height; ccColor4F color; };
+        Tier const tiers[] = {
+            {9.f, 3.f, 12.f, col(26, 88, 56)},
+            {7.2f, 9.f, 12.f, col(38, 114, 68)},
+            {5.2f, 15.f, 11.f, col(60, 142, 84)},
+        };
+        for (auto const& t : tiers) {
+            Pts tri = {ccp(x - t.half * s, y + t.base * s), ccp(x + t.half * s, y + t.base * s), ccp(x, y + (t.base + t.height) * s)};
+            poly(node, tri, t.color);
+            if (outline) {
+                tri.push_back(tri.front());
+                strokeLine(node, tri, 0.55f, col(0, 0, 0, 200), false);
+            }
+        }
     }
 
     enum class Vis { Locked, Open, Beaten };
@@ -70,6 +145,7 @@ namespace {
         CCNode* m_marker = nullptr;
         CCNode* m_tip = nullptr;
         CCMenuItemSpriteExtra* m_saveBtn = nullptr;
+        float m_saveX = 0.f;
         CCNode* m_ring = nullptr;
         int m_hover = -1;
         int m_selected = -1;
@@ -124,91 +200,249 @@ namespace {
 
         // ---------------------------------------------------------------- the scenery
 
-        void paintScene() {
-            float W = m_W, Hc = m_Hc, cx = W / 2.f;
+        void paintSky() {
+            float W = m_W, Hc = m_Hc;
+            struct SkyStop { float at; ccColor3B c; };
+            static SkyStop const sky[] = {
+                {0.00f, {255, 178, 116}}, {0.20f, {244, 124, 128}}, {0.46f, {156, 88, 164}},
+                {0.74f, {62, 58, 132}}, {1.00f, {12, 16, 56}},
+            };
+            for (size_t i = 0; i + 1 < std::size(sky); i++) {
+                float y0 = sky[i].at * Hc, y1 = sky[i + 1].at * Hc;
+                auto g = CCLayerGradient::create(
+                    ccc4(sky[i + 1].c.r, sky[i + 1].c.g, sky[i + 1].c.b, 255),
+                    ccc4(sky[i].c.r, sky[i].c.g, sky[i].c.b, 255));
+                g->setContentSize({W, y1 - y0 + 1.f});
+                g->setPosition({0.f, y0});
+                m_world->addChild(g, -30);
+            }
+
+            // a pale moon high up, with a soft glow
+            auto moon = CCDrawNode::create();
+            CCPoint mp = {W * 0.17f, Hc - 78.f};
+            disc(moon, mp, 19.f, col(250, 246, 224), 30);
+            disc(moon, {mp.x + 5.f, mp.y + 4.f}, 4.2f, col(232, 226, 204), 14);
+            disc(moon, {mp.x - 6.f, mp.y - 5.f}, 5.4f, col(236, 230, 208), 14);
+            disc(moon, {mp.x + 7.f, mp.y - 8.f}, 2.6f, col(234, 228, 206), 12);
+            m_world->addChild(moon, -24);
+            fx("fx_glow.png"_spr, mp, 2.6f, {255, 244, 200}, 70, -25);
+
+            // northern lights across the upper sky
+            struct Ribbon { float x, y, sx, sy, rot; ccColor3B color; GLubyte op; };
+            Ribbon const ribbons[] = {
+                {W * 0.62f, Hc - 64.f, 7.5f, 0.55f, -7.f, {90, 255, 180}, 38},
+                {W * 0.40f, Hc - 104.f, 8.5f, 0.45f, 6.f, {170, 120, 255}, 34},
+                {W * 0.78f, Hc - 124.f, 6.5f, 0.4f, -3.f, {110, 220, 255}, 30},
+            };
+            for (auto const& r : ribbons) {
+                auto s = fx("fx_glow.png"_spr, {r.x, r.y}, 1.f, r.color, r.op, -23);
+                if (!s) continue;
+                s->setScaleX(r.sx);
+                s->setScaleY(r.sy);
+                s->setRotation(r.rot);
+                s->runAction(CCRepeatForever::create(CCSequence::create(
+                    CCEaseSineInOut::create(CCFadeTo::create(3.f + CCRANDOM_0_1() * 2.f, static_cast<GLubyte>(r.op / 3))),
+                    CCEaseSineInOut::create(CCFadeTo::create(3.f + CCRANDOM_0_1() * 2.f, r.op)), nullptr)));
+            }
+
+            // far mountain ranges, hazy
+            auto range = [&](float base, float amp, float seed, ccColor4F color, int z) {
+                auto n = CCDrawNode::create();
+                auto height = [&](float x) {
+                    auto peak = [](float t) { return 1.f - std::abs(std::sin(t)); };
+                    return base + amp * (0.62f * peak(x * 0.016f + seed) + 0.38f * peak(x * 0.043f + seed * 1.7f));
+                };
+                float step = 12.f;
+                for (float x = -12.f; x < W + 12.f; x += step) {
+                    poly(n, {ccp(x, 0.f), ccp(x + step, 0.f), ccp(x + step, height(x + step)), ccp(x, height(x))}, color);
+                }
+                m_world->addChild(n, z);
+            };
+            range(60.f, 96.f, 0.6f, col(168, 112, 150), -22);
+            range(34.f, 84.f, 2.3f, col(138, 92, 146), -21);
+        }
+
+        void paintMountain() {
+            float W = m_W, cx = W / 2.f;
             float peakY = m_peak.y;
-
-            auto sky = CCLayerGradient::create(ccc4(10, 16, 58, 255), ccc4(255, 150, 90, 255));
-            sky->setContentSize({W, Hc});
-            m_world->addChild(sky, -20);
-
             auto art = CCDrawNode::create();
             m_world->addChild(art, -10);
 
-            // distant ranges
-            auto tri = [&](CCPoint a, CCPoint b, CCPoint c, ccColor4F color) {
-                CCPoint t[3] = {a, b, c};
-                art->drawPolygon(t, 3, color, 0.f, col(0, 0, 0, 0));
-            };
-            tri({cx - 330.f, 12.f}, {cx - 215.f, 150.f}, {cx - 100.f, 12.f}, col(118, 94, 150));
-            tri({cx - 250.f, 12.f}, {cx - 160.f, 112.f}, {cx - 70.f, 12.f}, col(136, 104, 156));
-            tri({cx + 90.f, 12.f}, {cx + 210.f, 168.f}, {cx + 340.f, 12.f}, col(128, 98, 148));
-            tri({cx + 150.f, 12.f}, {cx + 250.f, 106.f}, {cx + 350.f, 12.f}, col(142, 108, 158));
+            auto tri = [&](CCPoint a, CCPoint b, CCPoint c, ccColor4F color) { poly(art, {a, b, c}, color); };
+            auto lerp = [](CCPoint a, CCPoint b, float t) { return ccp(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); };
 
-            // the mountain: two faces split by a ridge, drawn as strips of triangles
             int M = static_cast<int>(m_left.size()) - 1;
             for (int k = 0; k < M; k++) {
-                float shade = (k % 2 == 0) ? 0.f : 0.045f;
-                // left face (lit)
-                auto lc = col3({122, 146, 200}, shade);
-                tri(m_left[k], m_left[k + 1], m_ridge[k + 1], lc);
-                tri(m_left[k], m_ridge[k + 1], m_ridge[k], col3({112, 136, 190}, shade));
-                // right face (shadow)
-                auto rc = col3({64, 78, 138}, -shade);
-                tri(m_right[k], m_right[k + 1], m_ridge[k + 1], rc);
-                tri(m_right[k], m_ridge[k + 1], m_ridge[k], col3({56, 68, 126}, -shade));
-                // a lighter facet on the lit side for depth
-                CCPoint mid = {(m_left[k].x + m_ridge[k].x) / 2.f, (m_left[k].y + m_ridge[k + 1].y) / 2.f};
-                tri(m_left[k], mid, m_left[k + 1], col(158, 182, 230, 110));
-                tri(m_right[k + 1], {(m_right[k].x + m_ridge[k].x) / 2.f, mid.y}, m_right[k], col(30, 38, 92, 120));
+                float f = (static_cast<float>(k) + 0.5f) / static_cast<float>(M);
+                float shift = (k % 2 == 0) ? 0.f : 0.04f;
+                auto lit = zoneColor(f, true);
+                auto shade = zoneColor(f, false);
+                // lit face (left)
+                tri(m_left[k], m_left[k + 1], m_ridge[k + 1], col3(lit, shift));
+                tri(m_left[k], m_ridge[k + 1], m_ridge[k], col3(lit, shift - 0.03f));
+                // shadow face (right)
+                tri(m_right[k], m_right[k + 1], m_ridge[k + 1], col3(shade, -shift));
+                tri(m_right[k], m_ridge[k + 1], m_ridge[k], col3(shade, -shift - 0.03f));
+                // a brighter facet on the lit side, a darker one in the shade
+                CCPoint mid = lerp(m_left[k], m_ridge[k + 1], 0.5f);
+                tri(m_left[k], mid, m_left[k + 1], col3(lit, 0.12f, 0.55f));
+                tri(m_right[k + 1], lerp(m_right[k], m_ridge[k], 0.5f), m_right[k], col3(shade, -0.14f, 0.55f));
+                // cracks and ledges in the rock
+                for (int j = 0; j < 2; j++) {
+                    float u = 0.25f + 0.6f * noise(k, j + 11);
+                    CCPoint a = lerp(m_ridge[k], m_left[k], u);
+                    CCPoint b = lerp(m_ridge[k + 1], m_left[k + 1], std::clamp(u + 0.25f * (noise(k, j + 5) - 0.5f), 0.f, 1.f));
+                    strokeLine(art, {lerp(a, b, 0.15f), lerp(a, b, 0.85f)}, 0.5f, col(0, 0, 0, 55), false);
+                    CCPoint c = lerp(m_ridge[k], m_right[k], 0.3f + 0.5f * noise(k, j + 21));
+                    CCPoint d = lerp(m_ridge[k + 1], m_right[k + 1], 0.3f + 0.5f * noise(k, j + 31));
+                    strokeLine(art, {lerp(c, d, 0.1f), lerp(c, d, 0.8f)}, 0.5f, col(255, 255, 255, 28), false);
+                }
             }
-            auto stroke = [&](std::vector<CCPoint> const& pts, float r, ccColor4F color) {
-                for (size_t i = 1; i < pts.size(); i++) art->drawSegment(pts[i - 1], pts[i], r, color);
-            };
-            std::vector<CCPoint> outline = m_left;
+
+            // rim light on the left edge, and a darker line down the ridge
+            Pts rim;
+            for (auto const& p : m_left) rim.push_back(ccp(p.x + 3.2f, p.y));
+            strokeLine(art, rim, 0.9f, col(255, 255, 255, 70), false);
+            strokeLine(art, m_ridge, 0.8f, col(20, 24, 70, 150), false);
+
+            // the outline
+            Pts outline = m_left;
             for (int k = M - 1; k >= 0; k--) outline.push_back(m_right[k]);
             outline.push_back(m_left[0]);
-            stroke(outline, 1.5f, col(0, 0, 0));
-            stroke(m_ridge, 0.9f, col(24, 34, 84, 210));
+            strokeLine(art, outline, 1.6f, col(0, 0, 0));
 
-            // snow on the top
+            // snow on the top, with a ragged lower edge
             float snowY = peakY - (peakY - 12.f) * 0.2f;
             float sl = edgeX(m_left, snowY), sr = edgeX(m_right, snowY);
-            std::vector<CCPoint> snow;
-            int teeth = 7;
+            Pts snow;
+            int teeth = 8;
             for (int i = 0; i <= teeth; i++) {
                 float t = static_cast<float>(i) / static_cast<float>(teeth);
-                float dip = (i % 2 == 0) ? 0.f : -15.f - 4.f * std::sin(i * 1.7f);
-                snow.push_back({sl + (sr - sl) * t, snowY + dip});
+                float dip = (i % 2 == 0) ? 0.f : -15.f - 4.f * std::sin(static_cast<float>(i) * 1.7f);
+                snow.push_back(ccp(sl + (sr - sl) * t, snowY + dip));
             }
             for (size_t i = 1; i < snow.size(); i++) {
                 bool shadowSide = snow[i].x > m_peak.x;
-                tri(m_peak, snow[i - 1], snow[i], shadowSide ? col(190, 208, 242) : col(248, 250, 255));
+                tri(m_peak, snow[i - 1], snow[i], shadowSide ? col(196, 212, 244) : col(250, 252, 255));
             }
-            stroke(snow, 0.9f, col(40, 52, 110));
+            strokeLine(art, snow, 0.8f, col(40, 52, 110, 200), false);
 
-            // ground and pines at the bottom
-            art->drawSegment({0.f, 6.f}, {W, 6.f}, 10.f, col(24, 58, 40));
-            for (int i = 0; i < 16; i++) {
-                float x = 12.f + i * (W - 24.f) / 15.f;
-                float s = 0.8f + 0.5f * std::fmod(i * 0.37f, 1.f);
-                float y = 16.f + std::fmod(i * 7.f, 14.f);
-                for (int k = 0; k < 2; k++) {
-                    float yy = y + k * 9.f * s;
-                    CCPoint t[3] = {{x - 9.f * s + k * 2.f, yy}, {x, yy + 16.f * s}, {x + 9.f * s - k * 2.f, yy}};
-                    art->drawPolygon(t, 3, k ? col(70, 160, 80) : col(36, 112, 62), 1.f, col(0, 0, 0));
-                }
+            // trees on the lower slopes: the furthest first, so the nearest overlap them
+            auto decor = CCDrawNode::create();
+            m_world->addChild(decor, -9);
+            struct Tree { float x, y, s; };
+            std::vector<Tree> trees;
+            int treeCount = 12 + static_cast<int>(m_trail.levels.size());
+            float forestTop = std::max(120.f, peakY * 0.34f);
+            for (int i = 0; i < treeCount; i++) {
+                float y = 22.f + noise(i, 1) * (forestTop - 22.f);
+                float xl = edgeX(m_left, y) + 12.f, xr = edgeX(m_right, y) - 12.f;
+                if (xr - xl < 30.f) continue;
+                float x = xl + noise(i, 2) * (xr - xl);
+                float s = (0.5f + 0.35f * noise(i, 3)) * (1.f - 0.5f * y / forestTop);
+                trees.push_back({x, y, s});
             }
+            std::sort(trees.begin(), trees.end(), [](Tree const& a, Tree const& b) { return a.y > b.y; });
+            for (auto const& t : trees) pine(decor, t.x, t.y, t.s, true);
+
+            // rocks and snow patches higher up
+            int rocks = 4 + static_cast<int>(m_trail.levels.size()) / 2;
+            for (int i = 0; i < rocks; i++) {
+                float y = peakY * (0.36f + 0.4f * noise(i, 41));
+                float xl = edgeX(m_left, y) + 10.f, xr = edgeX(m_right, y) - 10.f;
+                if (xr - xl < 24.f) continue;
+                float x = xl + noise(i, 42) * (xr - xl);
+                float s = 0.7f + 0.8f * noise(i, 43);
+                Pts rock = {ccp(x - 6.f * s, y), ccp(x - 3.f * s, y + 5.f * s), ccp(x + 2.f * s, y + 6.f * s), ccp(x + 6.f * s, y + 1.f * s), ccp(x + 4.f * s, y - 2.f * s)};
+                poly(decor, rock, col(118, 110, 128));
+                poly(decor, {rock[0], rock[1], rock[2], ccp(x, y + 1.f * s)}, col(156, 148, 164));
+                rock.push_back(rock.front());
+                strokeLine(decor, rock, 0.5f, col(0, 0, 0, 190), false);
+            }
+            for (int i = 0; i < 5 + static_cast<int>(m_trail.levels.size()) / 3; i++) {
+                float y = peakY * (0.6f + 0.2f * noise(i, 51));
+                float xl = edgeX(m_left, y) + 8.f, xr = edgeX(m_right, y) - 8.f;
+                if (xr - xl < 20.f) continue;
+                blob(decor, ccp(xl + noise(i, 52) * (xr - xl), y), 6.f + 6.f * noise(i, 53), 2.4f, col(255, 255, 255, 150), 14);
+            }
+
+            // low mist around the foot of the mountain
+            auto mist = CCLayerGradient::create(ccc4(255, 196, 166, 0), ccc4(255, 190, 160, 150));
+            mist->setContentSize({W, 150.f});
+            mist->setPosition({0.f, 0.f});
+            m_world->addChild(mist, -8);
+
+            // ground, and big pines either side of where the trail starts
+            auto ground = CCDrawNode::create();
+            Pts tops;
+            for (float x = 0.f; x < W + 20.f; x += 20.f) tops.push_back(ccp(std::min(x, W), 14.f + 5.f * noise(static_cast<int>(x), 9)));
+            for (size_t i = 1; i < tops.size(); i++) {
+                poly(ground, {ccp(tops[i - 1].x, 0.f), tops[i - 1], tops[i], ccp(tops[i].x, 0.f)}, col(30, 72, 52));
+            }
+            strokeLine(ground, tops, 1.1f, col(0, 0, 0, 220), false);
+            m_world->addChild(ground, -3);
+            auto front = CCDrawNode::create();
+            for (int i = 0; i < 17; i++) {
+                float x = 8.f + static_cast<float>(i) * (W - 16.f) / 16.f;
+                if (std::abs(x - (cx - 6.f)) < 52.f) continue;
+                pine(front, x, 4.f + 9.f * noise(i, 61), 0.95f + 0.6f * noise(i, 62), true);
+            }
+            m_world->addChild(front, -2);
+
+            // a wooden sign where the trail begins
+            auto signNode = CCDrawNode::create();
+            CCPoint sp = {cx + 40.f, 30.f};
+            poly(signNode, {ccp(sp.x - 1.5f, sp.y - 10.f), ccp(sp.x + 1.5f, sp.y - 10.f), ccp(sp.x + 1.5f, sp.y + 4.f), ccp(sp.x - 1.5f, sp.y + 4.f)}, col(96, 66, 42));
+            Pts plank = {ccp(sp.x - 19.f, sp.y), ccp(sp.x + 17.f, sp.y), ccp(sp.x + 22.f, sp.y + 6.5f), ccp(sp.x + 17.f, sp.y + 13.f), ccp(sp.x - 19.f, sp.y + 13.f)};
+            poly(signNode, plank, col(176, 130, 84));
+            poly(signNode, {ccp(sp.x - 19.f, sp.y + 7.f), ccp(sp.x + 19.f, sp.y + 7.f), ccp(sp.x + 17.f, sp.y + 13.f), ccp(sp.x - 19.f, sp.y + 13.f)}, col(196, 152, 104));
+            plank.push_back(plank.front());
+            strokeLine(signNode, plank, 0.8f, col(0, 0, 0));
+            m_world->addChild(signNode, -1);
+            auto signText = CCLabelBMFont::create("START", "goldFont.fnt");
+            signText->setScale(0.3f);
+            signText->setPosition({sp.x, sp.y + 6.5f});
+            m_world->addChild(signText, 0);
+        }
+
+        void makeCloud(float y, float scale, GLubyte opacity, int z, float speed, float startX) {
+            static float const bx[] = {0.f, 24.f, 48.f, 72.f, 38.f, 14.f, 62.f};
+            static float const by[] = {0.f, 9.f, 5.f, -1.f, -6.f, -6.f, -6.f};
+            static float const bs[] = {0.75f, 1.0f, 0.9f, 0.7f, 0.85f, 0.62f, 0.62f};
+            auto cloud = CCNode::create();
+            for (int i = 0; i < 7; i++) {
+                auto spr = CCSprite::create("fx_glow.png"_spr);
+                if (!spr) continue;
+                spr->setScaleX(bs[i] * 1.5f * scale);
+                spr->setScaleY(bs[i] * 0.95f * scale);
+                spr->setPosition({bx[i] * scale, by[i] * scale});
+                spr->setColor({255, 238, 232});
+                spr->setOpacity(opacity);
+                spr->setBlendFunc({GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA});
+                cloud->addChild(spr);
+            }
+            float W = m_W;
+            cloud->setPosition({startX, y});
+            m_world->addChild(cloud, z);
+            float full = (W + 220.f) / speed;
+            cloud->runAction(CCSequence::create(
+                CCMoveTo::create((W + 110.f - startX) / speed, ccp(W + 110.f, y)),
+                CCPlace::create(ccp(-110.f, y)),
+                CCRepeatForever::create(CCSequence::create(
+                    CCMoveTo::create(full, ccp(W + 110.f, y)),
+                    CCPlace::create(ccp(-110.f, y)),
+                    nullptr)),
+                nullptr));
         }
 
         void paintAmbient() {
             float W = m_W, Hc = m_Hc, cx = W / 2.f;
 
             // stars that twinkle
-            for (int i = 0; i < 46; i++) {
+            for (int i = 0; i < 52; i++) {
                 float x = CCRANDOM_0_1() * W;
-                float y = Hc * (0.3f + 0.7f * CCRANDOM_0_1());
-                auto star = fx("fx_glow.png"_spr, {x, y}, 0.1f + CCRANDOM_0_1() * 0.14f, {255, 255, 255}, 230, -9);
+                float y = Hc * (0.32f + 0.68f * CCRANDOM_0_1());
+                auto star = fx("fx_glow.png"_spr, {x, y}, 0.1f + CCRANDOM_0_1() * 0.14f, {255, 255, 255}, 230, -26);
                 if (!star) break;
                 float t = 0.8f + CCRANDOM_0_1();
                 star->runAction(CCRepeatForever::create(CCSequence::create(
@@ -216,28 +450,36 @@ namespace {
                     CCFadeTo::create(t, 50), CCFadeTo::create(t, 240), nullptr)));
             }
 
-            // clouds drifting across
-            for (int i = 0; i < 6; i++) {
-                float y = 80.f + (Hc - 160.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.6f) / 6.f;
-                float s = 0.9f + CCRANDOM_0_1() * 0.7f;
-                auto cloud = CCDrawNode::create();
-                auto c = col(255, 236, 230, i % 2 ? 190 : 225);
-                cloud->drawDot({0.f, 0.f}, 9.f * s, c);
-                cloud->drawDot({10.f * s, 4.f * s}, 11.f * s, c);
-                cloud->drawDot({22.f * s, 0.f}, 9.f * s, c);
-                cloud->drawSegment({0.f, -5.f * s}, {22.f * s, -5.f * s}, 5.f * s, c);
+            // clouds: some far behind the mountain, some drifting in front of it (but behind the stops)
+            for (int i = 0; i < 4; i++) {
+                float y = 90.f + (Hc - 190.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.7f) / 4.f;
+                this->makeCloud(y, 0.8f + CCRANDOM_0_1() * 0.5f, 120, -19, 4.f + CCRANDOM_0_1() * 4.f, CCRANDOM_0_1() * W);
+            }
+            int nearClouds = std::max(4, static_cast<int>(Hc / 220.f));
+            for (int i = 0; i < nearClouds; i++) {
+                float y = 120.f + (Hc - 240.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.6f) / static_cast<float>(nearClouds);
+                this->makeCloud(y, 0.9f + CCRANDOM_0_1() * 0.7f, 105, 3, 6.f + CCRANDOM_0_1() * 7.f, CCRANDOM_0_1() * W);
+            }
+
+            // a few birds
+            for (int i = 0; i < 3; i++) {
+                auto bird = CCDrawNode::create();
+                strokeLine(bird, {ccp(-6.f, 2.f), ccp(0.f, -1.5f), ccp(6.f, 2.f)}, 0.8f, col(30, 20, 40), false);
+                float y = 120.f + CCRANDOM_0_1() * std::min(Hc * 0.5f, 520.f);
                 float x0 = CCRANDOM_0_1() * W;
-                float speed = 5.f + CCRANDOM_0_1() * 7.f;
-                cloud->setPosition({x0, y});
-                m_world->addChild(cloud, -8);
-                float full = (W + 160.f) / speed;
-                cloud->runAction(CCSequence::create(
-                    CCMoveTo::create((W + 80.f - x0) / speed, ccp(W + 80.f, y)),
-                    CCPlace::create(ccp(-80.f, y)),
+                float speed = 16.f + CCRANDOM_0_1() * 10.f;
+                bird->setScale(0.8f + CCRANDOM_0_1() * 0.5f);
+                bird->setPosition({x0, y});
+                m_world->addChild(bird, 4);
+                bird->runAction(CCRepeatForever::create(CCSequence::create(
+                    CCScaleTo::create(0.22f, bird->getScaleX(), bird->getScaleY() * 0.35f),
+                    CCScaleTo::create(0.22f, bird->getScaleX(), bird->getScaleY()), nullptr)));
+                float full = (W + 80.f) / speed;
+                bird->runAction(CCSequence::create(
+                    CCMoveTo::create((W + 40.f - x0) / speed, ccp(W + 40.f, y)),
+                    CCPlace::create(ccp(-40.f, y)),
                     CCRepeatForever::create(CCSequence::create(
-                        CCMoveTo::create(full, ccp(W + 80.f, y)),
-                        CCPlace::create(ccp(-80.f, y)),
-                        nullptr)),
+                        CCMoveTo::create(full, ccp(W + 40.f, y)), CCPlace::create(ccp(-40.f, y)), nullptr)),
                     nullptr));
             }
 
@@ -299,12 +541,13 @@ namespace {
 
             // the flag on the summit
             auto pole = CCDrawNode::create();
-            pole->drawSegment({m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 1.8f, col(0, 0, 0));
-            pole->drawSegment({m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 0.9f, col(255, 255, 255));
+            seg(pole, {m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 1.7f, col(0, 0, 0));
+            seg(pole, {m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 0.85f, col(255, 255, 255));
             m_world->addChild(pole, 6);
             auto cloth = CCDrawNode::create();
-            CCPoint c[3] = {{0.f, 0.f}, {20.f, -6.f}, {0.f, -13.f}};
-            cloth->drawPolygon(c, 3, col(236, 52, 52), 1.3f, col(0, 0, 0));
+            Pts outer = {ccp(-1.f, 1.f), ccp(22.f, -6.f), ccp(-1.f, -14.f)};
+            poly(cloth, outer, col(0, 0, 0));
+            poly(cloth, {ccp(0.5f, -0.2f), ccp(19.f, -6.f), ccp(0.5f, -12.8f)}, col(236, 52, 52));
             cloth->setPosition({m_peak.x + 1.f, m_peak.y + 28.f});
             m_world->addChild(cloth, 6);
             cloth->runAction(CCRepeatForever::create(CCSequence::create(
@@ -318,20 +561,17 @@ namespace {
             if (m_route.empty()) return;
             size_t last = std::min(upTo, m_route.size() - 1);
             if (last < 1) return;
-            if (outline) {
-                for (size_t i = 1; i <= last; i++) node->drawSegment(m_route[i - 1], m_route[i], outer, col(0, 0, 0));
-                for (size_t i = 0; i <= last; i++) node->drawDot(m_route[i], outer, col(0, 0, 0));
-            }
-            for (size_t i = 1; i <= last; i++) {
-                node->drawSegment({m_route[i - 1].x, m_route[i - 1].y - 0.8f}, {m_route[i].x, m_route[i].y - 0.8f}, inner, shade);
-            }
-            for (size_t i = 1; i <= last; i++) node->drawSegment(m_route[i - 1], m_route[i], inner, color);
-            for (size_t i = 0; i <= last; i++) node->drawDot(m_route[i], inner, color);
+            Pts pts(m_route.begin(), m_route.begin() + static_cast<std::ptrdiff_t>(last) + 1);
+            if (outline) strokeLine(node, pts, outer, col(0, 0, 0));
+            Pts low = pts;
+            for (auto& p : low) p.y -= 0.9f;
+            strokeLine(node, low, inner, shade);
+            strokeLine(node, pts, inner, color);
         }
 
         void drawGold(size_t upToRoute) {
             m_gold->clear();
-            drawRoute(m_gold, upToRoute, 5.2f, 3.4f, col(255, 214, 70), col(190, 130, 20), false);
+            drawRoute(m_gold, upToRoute, 0.f, 3.1f, col(255, 216, 72), col(206, 142, 24), false);
         }
 
         // ---------------------------------------------------------------- stops
@@ -341,15 +581,15 @@ namespace {
             group->setContentSize({kStopSize, kStopSize});
             group->setAnchorPoint({0.5f, 0.5f});
             group->setPosition({kStopSize / 2.f, kStopSize / 2.f});
-            auto dots = CCDrawNode::create();
+            auto art = CCDrawNode::create();
             float c = kStopSize / 2.f;
-            dots->drawDot({c, c - 1.f}, 17.f, col(0, 0, 0, 90));        // soft shadow
-            dots->drawDot({c, c}, 16.4f, col(0, 0, 0));                  // outline
-            dots->drawDot({c, c}, 13.6f, col3(color));
-            dots->drawDot({c, c - 3.f}, 10.4f, col(0, 0, 0, 55));        // lower shading
-            dots->drawDot({c, c + 1.f}, 10.f, col3(color, 0.17f));
-            dots->drawDot({c - 4.f, c + 6.f}, 3.6f, col(255, 255, 255, 125)); // shine
-            group->addChild(dots);
+            disc(art, {c, c - 2.4f}, 17.8f, col(0, 0, 0, 85), 30);          // soft shadow
+            disc(art, {c, c}, 16.4f, col(0, 0, 0), 30);                      // outline
+            disc(art, {c, c}, 14.4f, col3(color, -0.13f), 30);               // darker rim
+            disc(art, {c, c + 0.8f}, 12.6f, col3(color), 30);                // body
+            disc(art, {c, c + 2.2f}, 9.6f, col3(color, 0.15f), 30);          // lighter top
+            blob(art, {c - 4.6f, c + 7.6f}, 4.4f, 2.1f, col(255, 255, 255, 120), 14); // shine
+            group->addChild(art);
             if (lock) {
                 if (auto spr = CCSprite::createWithSpriteFrameName("GJ_lock_001.png")) {
                     spr->setScale(0.6f);
@@ -429,7 +669,7 @@ namespace {
         void makeMarker() {
             auto holder = CCNode::create();
             auto shadow = CCDrawNode::create();
-            shadow->drawDot({0.f, -17.f}, 9.f, col(0, 0, 0, 70));
+            blob(shadow, {0.f, -17.f}, 9.f, 3.6f, col(0, 0, 0, 70), 16);
             holder->addChild(shadow);
             auto gm = GameManager::sharedState();
             if (auto player = SimplePlayer::create(gm->getPlayerFrame())) {
@@ -475,7 +715,7 @@ namespace {
             float peakY = yHigh + 74.f;
             m_Hc = std::max(m_H, peakY + 44.f);
             float baseHalf = std::min(m_W * 0.46f, 205.f + peakY * 0.05f);
-            int M = 9;
+            int M = std::clamp(static_cast<int>(static_cast<float>(n) * 0.8f) + 2, 9, 26);
             m_peak = CCPoint(cx + 6.f, peakY);
             for (int k = 0; k <= M; k++) {
                 float f = static_cast<float>(k) / static_cast<float>(M);
@@ -504,7 +744,8 @@ namespace {
             m_world->setPosition({0.f, 0.f});
             m_scroll->m_contentLayer->addChild(m_world);
 
-            this->paintScene();
+            this->paintSky();
+            this->paintMountain();
 
             // where each stop sits on the mountain
             std::vector<CCPoint> stopPos;
@@ -535,7 +776,7 @@ namespace {
 
             auto pathDrawn = CCDrawNode::create();
             m_world->addChild(pathDrawn, -4);
-            drawRoute(pathDrawn, m_route.size() - 1, 5.4f, 3.4f, col(150, 128, 96), col(96, 78, 56), true);
+            drawRoute(pathDrawn, m_route.size() - 1, 6.3f, 4.5f, col(170, 142, 100), col(108, 86, 58), true);
             m_gold = CCDrawNode::create();
             m_world->addChild(m_gold, -3);
 
@@ -739,16 +980,15 @@ namespace {
             float W = m_W, H = m_H;
             int n = static_cast<int>(m_trail.levels.size());
 
-            auto bar = CCScale9Sprite::create("square02b_001.png");
-            bar->setContentSize({W + 20.f, 48.f});
-            bar->setColor({0, 0, 0});
-            bar->setOpacity(105);
-            bar->setPosition({W / 2.f, H - 20.f});
-            this->addChild(bar, 8);
+            // a dark fade along the top, so the title stays readable over the mountain
+            auto fade = CCLayerGradient::create(ccc4(0, 0, 0, 215), ccc4(0, 0, 0, 0));
+            fade->setContentSize({W, 74.f});
+            fade->setPosition({0.f, H - 74.f});
+            this->addChild(fade, 8);
 
-            auto title = ui::fitLabel(m_trail.title, "bigFont.fnt", 0.6f, W - 190.f);
+            auto title = ui::fitLabel(m_trail.title, "bigFont.fnt", 0.6f, W - 240.f);
             title->setAnchorPoint({0.f, 0.5f});
-            title->setPosition({54.f, H - 14.f});
+            title->setPosition({54.f, H - 18.f});
             this->addChild(title, 9);
 
             if (n > 0) {
@@ -756,25 +996,34 @@ namespace {
                     fmt::format("{} / {} beaten   -   Tier {:.1f} to {:.1f}", beatenCount, n,
                         m_trail.levels.front().rating, m_trail.levels.back().rating).c_str(), "goldFont.fnt");
                 sub->setAnchorPoint({0.f, 0.5f});
-                sub->setScale(0.42f);
-                sub->setPosition({54.f, H - 34.f});
+                sub->setScale(0.4f);
+                sub->setPosition({54.f, H - 38.f});
                 this->addChild(sub, 9);
             }
 
-            ui::addBackButton(this, menu_selector(MapLayer::onBack));
+            // the back arrow sits above the dark fade
+            if (auto back = ui::addBackButton(this, menu_selector(MapLayer::onBack))) back->setZOrder(20);
 
             auto side = CCMenu::create();
             side->setPosition({0.f, 0.f});
-            auto listBtn = ui::textButton("List", 44, this, menu_selector(MapLayer::onList), "GJ_button_04.png", 0.6f, 24.f);
-            listBtn->setPosition({W - 34.f, H - 18.f});
+            auto listBtn = ui::textButton("List", 40, this, menu_selector(MapLayer::onList), "GJ_button_04.png", 0.6f, 24.f);
+            listBtn->setPosition({W - 34.f, H - 20.f});
             side->addChild(listBtn);
+            float nextX = W - 34.f - 56.f;
             if (!saved::contains(m_trail)) {
-                auto saveBtn = ui::textButton("Save", 44, this, menu_selector(MapLayer::onSave), "GJ_button_01.png", 0.6f, 24.f);
-                saveBtn->setPosition({W - 82.f, H - 18.f});
+                auto saveBtn = ui::textButton("Save", 40, this, menu_selector(MapLayer::onSave), "GJ_button_01.png", 0.6f, 24.f);
+                saveBtn->setPosition({nextX, H - 20.f});
                 side->addChild(saveBtn);
                 m_saveBtn = saveBtn;
+                m_saveX = nextX;
+                nextX -= 56.f;
             }
-            this->addChild(side, 10);
+            if (m_trail.title == "Your Trail") {
+                auto newBtn = ui::textButton("New", 40, this, menu_selector(MapLayer::onRebuild), "GJ_button_04.png", 0.6f, 24.f);
+                newBtn->setPosition({nextX, H - 20.f});
+                side->addChild(newBtn);
+            }
+            this->addChild(side, 21);
 
 #ifdef GEODE_IS_DESKTOP
             char const* hintText = "Scroll to climb. Hover a stop for its name, click to open it.";
@@ -924,8 +1173,26 @@ namespace {
             }
             auto label = CCLabelBMFont::create("Saved!", "goldFont.fnt");
             label->setScale(0.5f);
-            label->setPosition({m_W - 82.f, m_H - 18.f});
+            label->setPosition({m_saveX, m_H - 20.f});
             this->addChild(label, 10);
+        }
+
+        void onRebuild(CCObject*) {
+            Ref<MapLayer> self = this;
+            createQuickPopup("New trail", "Build a brand new <cy>Your Trail</c> from your current level? This one will be replaced.",
+                "No", "Build", [self](FLAlertLayer*, bool yes) {
+                    if (!yes || !self->getParent()) return;
+                    Ref<LoadingCircle> circle = ui::busy(self.data());
+                    flows::yourTrail([self, circle](flows::Outcome out) {
+                        circle->fadeAndRemove();
+                        if (!self->getParent()) return;
+                        if (!out.ok) {
+                            ui::showError(out.error.empty() ? "Something went wrong." : out.error);
+                            return;
+                        }
+                        screens::showMap(std::move(out.trail), true);
+                    }, true);
+                });
         }
 
         void onList(CCObject*) { screens::showTrail(m_trail, false); }

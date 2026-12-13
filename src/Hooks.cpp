@@ -106,7 +106,7 @@ class $modify(TrailCell, LevelCell) {
         if (!m_level) return;
         auto entry = deco::find(m_level->m_levelID.value());
         std::string name = entry ? entry->level.name : std::string(m_level->m_levelName);
-        ui::openLevelSearch(name + " st");
+        ui::openStartpos(m_level->m_levelID.value(), name);
     }
 
     void loadCustomLevelCell() {
@@ -130,9 +130,10 @@ class $modify(TrailCell, LevelCell) {
         label->setPosition({x, y + 40.f});
         holder->addChild(label);
 
-        auto spr = ButtonSprite::create("Startpos", 64, true, "goldFont.fnt", "GJ_button_04.png", 24.f, 0.45f);
+        // small on purpose: it must not crowd the View button or the stats next to it
+        auto spr = ButtonSprite::create("Startpos", 40, true, "goldFont.fnt", "GJ_button_04.png", 15.f, 0.27f);
         auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCell::onTrailStartpos));
-        btn->setPosition({x, y + 24.f});
+        btn->setPosition({x, y + 27.f});
         m_mainMenu->addChild(btn);
         btn->setID("trail-startpos"_spr);
     }
@@ -144,7 +145,7 @@ class $modify(TrailInfoLayer, LevelInfoLayer) {
     void onTrailStartpos(CCObject*) {
         if (!m_level) return;
         auto name = saved::nameFor(m_level->m_levelID.value());
-        ui::openLevelSearch((name ? *name : std::string(m_level->m_levelName)) + " st");
+        ui::openStartpos(m_level->m_levelID.value(), name ? *name : std::string(m_level->m_levelName));
     }
 
     bool init(GJGameLevel* level, bool challenge) {

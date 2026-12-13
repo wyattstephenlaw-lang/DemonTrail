@@ -15,8 +15,9 @@ struct Outcome {
 
 using Done = std::function<void(Outcome)>;
 
-// Ten demons climbing from your level up to your first extreme.
-void yourTrail(Done done);
+// A long climb from your level up to the hardest demon on the list. It is kept between visits
+// (so it doesn't shift while you climb it); `fresh` throws the old one away and builds a new one.
+void yourTrail(Done done, bool fresh = false);
 
 // A path of `length` demons that ends at the demon with the level ID in `text`.
 void customFromText(std::string text, int length, Done done);

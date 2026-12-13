@@ -15,6 +15,8 @@ struct Info {
     bool demon = false;
     bool platformer = false;
     bool twoPlayer = false;
+    int songId = 0;      // custom song id, 0 when the level uses one of the game's own tracks
+    int audioTrack = 0;  // the game's own track number (used when songId is 0)
 };
 
 using Result = std::map<int, Info>;
@@ -22,5 +24,9 @@ using Result = std::map<int, Info>;
 // `ok` is false when the game's servers never answered. Levels that don't exist any more
 // are simply missing from the result.
 void run(std::vector<int> ids, std::function<void(bool ok, Result result)> done);
+
+// A normal level search by name (first two pages, so up to about 20 levels). Used to find
+// startpos copies. `ok` is false when the game's servers never answered.
+void search(std::string query, std::function<void(bool ok, std::vector<Info> levels)> done);
 
 }

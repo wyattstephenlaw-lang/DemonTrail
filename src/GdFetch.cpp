@@ -18,12 +18,15 @@ namespace {
         }
 
         void request(std::vector<int> const& ids, std::function<void(bool, CCArray*)> cb) {
-            m_cb = std::move(cb);
             std::vector<std::string> strs;
             for (int id : ids) strs.push_back(std::to_string(id));
+            this->requestSearch(GJSearchObject::create(SearchType::Type19, string::join(strs, ",")), std::move(cb));
+        }
+
+        void requestSearch(GJSearchObject* search, std::function<void(bool, CCArray*)> cb) {
+            m_cb = std::move(cb);
             auto glm = GameLevelManager::sharedState();
             glm->m_levelManagerDelegate = this;
-            auto search = GJSearchObject::create(SearchType::Type19, string::join(strs, ","));
             auto stored = glm->getStoredOnlineLevels(search->getKey());
             if (stored) this->loadLevelsFinished(stored, "");
             else glm->getOnlineLevels(search);
@@ -100,6 +103,8 @@ namespace {
                     info.demon = lvl->m_demon.value() != 0;
                     info.platformer = lvl->isPlatformer();
                     info.twoPlayer = lvl->m_twoPlayerMode;
+                    info.songId = lvl->m_songID;
+                    info.audioTrack = lvl->m_audioTrack;
                     st->result[id] = std::move(info);
                 }
                 st->next = last;
@@ -138,4 +143,77 @@ void gdfetch::run(std::vector<int> ids, std::function<void(bool, Result)> done) 
     st->ids = std::move(ids);
     st->done = std::move(done);
     step(st);
+}
+
+namespace {
+    struct SearchState {
+        std::string query;
+        int page = 0;
+        int serial = 0;
+        Ref<Fetcher> loader;
+        std::vector<gdfetch::Info> found;
+        std::function<void(bool, std::vector<gdfetch::Info>)> done;
+    };
+
+    void searchFinish(std::shared_ptr<SearchState> const& st, bool ok) {
+        if (!st->done) return;
+        auto done = std::move(st->done);
+        st->done = nullptr;
+        done(ok, std::move(st->found));
+    }
+
+    void searchStep(std::shared_ptr<SearchState> st) {
+        if (!st->done) return;
+        int serial = ++st->serial;
+        if (!st->loader) {
+            auto created = new Fetcher();
+            created->autorelease();
+            st->loader = created;
+        }
+        auto handle = [st, serial](bool ok, CCArray* levels) {
+            if (serial != st->serial || !st->done) return;
+            st->serial++;
+            if (!ok) {
+                // the first page failing is a failure; a missing second page is just the end
+                searchFinish(st, st->page > 0 && !st->found.empty());
+                return;
+            }
+            size_t before = st->found.size();
+            if (levels) {
+                for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
+                    gdfetch::Info info;
+                    info.id = lvl->m_levelID.value();
+                    info.name = std::string(lvl->m_levelName);
+                    info.creator = std::string(lvl->m_creatorName);
+                    info.demon = lvl->m_demon.value() != 0;
+                    info.platformer = lvl->isPlatformer();
+                    info.twoPlayer = lvl->m_twoPlayerMode;
+                    info.songId = lvl->m_songID;
+                    info.audioTrack = lvl->m_audioTrack;
+                    st->found.push_back(std::move(info));
+                }
+            }
+            bool gotMore = st->found.size() > before;
+            if (gotMore && st->page == 0) {
+                st->page = 1;
+                timer::after(0.2f, [st]() { searchStep(st); });
+                return;
+            }
+            searchFinish(st, true);
+        };
+
+        auto base = GJSearchObject::create(SearchType::Search, st->query);
+        auto obj = st->page == 0 ? base : base->getPageObject(st->page);
+        st->loader->requestSearch(obj, handle);
+        timer::after(15.f, [st, serial, handle]() {
+            if (serial == st->serial && st->done) handle(false, nullptr);
+        });
+    }
+}
+
+void gdfetch::search(std::string query, std::function<void(bool, std::vector<Info>)> done) {
+    auto st = std::make_shared<SearchState>();
+    st->query = std::move(query);
+    st->done = std::move(done);
+    searchStep(st);
 }

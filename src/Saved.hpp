@@ -16,6 +16,11 @@ bool contains(Trail const& trail);
 void add(Trail const& trail);     // newest first; the same trail replaces its older copy
 void remove(size_t index);
 
+// "Your Trail" is kept between visits, so it doesn't change while you are climbing it.
+std::optional<Trail> loadYours();
+void storeYours(Trail const& trail);
+void clearYours();
+
 // How many levels of this trail had been beaten in a row the last time its map was opened.
 // -1 = never opened.
 int lastSeen(Trail const& trail);

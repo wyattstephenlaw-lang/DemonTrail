@@ -36,6 +36,16 @@ void showError(std::string const& message);
 
 std::string tierText(double rating);
 
+// A colour for a tier: green (easy) through yellow, orange and red to purple (the hardest).
+cocos2d::ccColor3B tierColor(double rating);
+// A rough name for a tier, used for labels ("Easy", "Medium", ...).
+std::string tierName(double rating);
+
+// Looks for a startpos copy of a level and opens the search results. It searches the level's name
+// plus "st", and keeps only the levels that use the same song, so a different level that happens
+// to share the name (two different "Burnout"s) is left out.
+void openStartpos(int levelId, std::string const& name);
+
 // Pushes a new screen on top of the current one.
 void pushLayer(cocos2d::CCLayer* layer);
 // Swaps the current screen for another one.

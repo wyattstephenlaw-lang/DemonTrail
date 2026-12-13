@@ -8,10 +8,10 @@ It adds a **Trail** button to the Create menu page: bottom row, second to last, 
 
 | Button | What it does |
 | --- | --- |
-| Your Trail | A tall mountain map you scroll up: ten demons climbing from just above your level toward your first extreme. Each level unlocks after you beat the one before it. |
+| Your Trail | A tall mountain map you scroll up: about thirty demons climbing from your level all the way to the hardest demon on the list. It is kept between visits (press New on the map for a fresh one). Each level unlocks after you beat the one before it. |
 | Custom Trail | Builds a trail of 3 to 25 levels up to any demon whose level ID you type, for example "Bloodbath Trail". Saved automatically. |
 | Saved Trails | Your saved trails and your progress in each. |
-| Stats | Your estimated level and demons per tier band. Lower / Higher / Auto, and Recheck. |
+| Stats | A full screen with your level badge and a chart of demons per tier. -1 / Auto / +1, and Recheck. |
 
 Hover a stop on the map (PC) or tap it (Android) to see its name; click to open the level page. Trail levels also get a **Startpos** button, on the list and on the level page, that searches the level's name plus " st".
 

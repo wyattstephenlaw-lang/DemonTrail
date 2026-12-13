@@ -6,7 +6,7 @@
 	},
 	"id": "zoomport.demon-trails",
 	"name": "Demon Trails",
-	"version": "v1.1.0",
+	"version": "v1.2.0",
 	"developer": "zoomport",
 	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the classic demons you've beaten and builds step-by-step trails up a mountain map to any demon, using GDDL ratings.",
 	"tags": [

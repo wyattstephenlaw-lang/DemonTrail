@@ -300,11 +300,11 @@ namespace {
         }
         void onCustom(CCObject*) { popups::openCustom(this); }
         void onSaved(CCObject*) { screens::showSaved(); }
-        void onStats(CCObject*) {
-            Ref<HubLayer> self = this;
-            popups::openStats([self]() {
-                if (self->getParent()) self->refresh();
-            });
+        void onStats(CCObject*) { screens::showStats(); }
+
+        void onEnter() override {
+            CCLayer::onEnter();
+            if (m_info) this->refresh(); // your level may have changed on the Stats screen
         }
     };
 
@@ -538,6 +538,17 @@ namespace {
 
     // ================================================================ saved trails
 
+    // ================================================================ saved trails
+
+    // a small panel that sits behind a screen's contents
+    CCScale9Sprite* panel(CCSize size, GLubyte opacity = 110) {
+        auto back = CCScale9Sprite::create("square02b_001.png");
+        back->setContentSize(size);
+        back->setColor({0, 0, 0});
+        back->setOpacity(opacity);
+        return back;
+    }
+
     class SavedLayer : public CCLayer {
     protected:
         int m_page = 0;
@@ -545,7 +556,8 @@ namespace {
         CCMenuItemSpriteExtra* m_left = nullptr;
         CCMenuItemSpriteExtra* m_right = nullptr;
         CCLabelBMFont* m_pageLabel = nullptr;
-        static constexpr int kPerPage = 4;
+        CCLabelBMFont* m_count = nullptr;
+        static constexpr int kPerPage = 3;
 
         static int beatenIn(Trail const& t) {
             auto gsm = GameStatsManager::sharedState();
@@ -568,30 +580,33 @@ namespace {
             ui::addFrame(this);
             ui::addBackButton(this, menu_selector(SavedLayer::onBack));
 
-            auto list = GJListLayer::create(
-                CustomListView::create(CCArray::create(), BoomListType::Level, 220.f, 358.f),
-                "Saved Trails", {194, 114, 62, 255}, 358.f, 220.f, 0);
-            list->setZOrder(1);
-            list->setPosition(size / 2.f - list->getContentSize() / 2.f);
-            this->addChild(list);
+            auto title = CCLabelBMFont::create("Saved Trails", "bigFont.fnt");
+            title->setScale(0.85f);
+            title->setPosition({size.width / 2.f, size.height - 26.f});
+            this->addChild(title, 3);
+
+            m_count = CCLabelBMFont::create("", "goldFont.fnt");
+            m_count->setScale(0.5f);
+            m_count->setPosition({size.width / 2.f, size.height - 50.f});
+            this->addChild(m_count, 3);
 
             auto arrows = CCMenu::create();
             arrows->setPosition({0.f, 0.f});
             arrows->setZOrder(3);
             m_left = CCMenuItemSpriteExtra::create(
                 CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"), this, menu_selector(SavedLayer::onLeft));
-            m_left->setPosition({24.f, size.height / 2.f});
+            m_left->setPosition({26.f, size.height / 2.f - 10.f});
             arrows->addChild(m_left);
             auto rightSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
             rightSpr->setFlipX(true);
             m_right = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(SavedLayer::onRight));
-            m_right->setPosition({size.width - 24.f, size.height / 2.f});
+            m_right->setPosition({size.width - 26.f, size.height / 2.f - 10.f});
             arrows->addChild(m_right);
             this->addChild(arrows);
 
             m_pageLabel = CCLabelBMFont::create("", "goldFont.fnt");
-            m_pageLabel->setScale(0.5f);
-            m_pageLabel->setPosition({size.width - 50.f, 28.f});
+            m_pageLabel->setScale(0.45f);
+            m_pageLabel->setPosition({size.width / 2.f, 16.f});
             this->addChild(m_pageLabel, 3);
 
             this->rebuild();
@@ -610,60 +625,106 @@ namespace {
             m_page = std::clamp(m_page, 0, this->pageCount() - 1);
             m_left->setVisible(m_page > 0);
             m_right->setVisible(m_page < this->pageCount() - 1);
-            m_pageLabel->setString(this->pageCount() > 1 ? fmt::format("Page {}/{}", m_page + 1, this->pageCount()).c_str() : "");
+            m_pageLabel->setString(this->pageCount() > 1 ? fmt::format("Page {} of {}", m_page + 1, this->pageCount()).c_str() : "");
+            m_count->setString(total == 0 ? "" : fmt::format("{} {}", total, total == 1 ? "trail" : "trails").c_str());
 
+            float cx = size.width / 2.f;
             if (total == 0) {
-                auto msg = CCLabelBMFont::create("No saved trails yet.\nCustom trails are saved here\nautomatically.", "bigFont.fnt");
-                msg->setScale(0.45f);
-                msg->setAlignment(kCCTextAlignmentCenter);
-                msg->setPosition({size.width / 2.f, size.height / 2.f - 6.f});
+                if (auto icon = CCSprite::create("icon_saved.png"_spr)) {
+                    icon->setScale(0.6f);
+                    icon->setOpacity(190);
+                    icon->setPosition({cx, size.height / 2.f + 26.f});
+                    m_rows->addChild(icon);
+                }
+                auto msg = CCLabelBMFont::create("Nothing saved yet", "bigFont.fnt");
+                msg->setScale(0.6f);
+                msg->setPosition({cx, size.height / 2.f - 30.f});
                 m_rows->addChild(msg);
+                auto hint = CCLabelBMFont::create("Custom trails are saved here by themselves.\nYour Trail has a Save button on its map.", "chatFont.fnt");
+                hint->setScale(0.85f);
+                hint->setAlignment(kCCTextAlignmentCenter);
+                hint->setColor({235, 235, 235});
+                hint->setPosition({cx, size.height / 2.f - 62.f});
+                m_rows->addChild(hint);
                 return;
             }
 
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
-            m_rows->addChild(menu, 2);
+            m_rows->addChild(menu, 3);
 
-            float cx = size.width / 2.f;
-            float top = size.height / 2.f + 62.f;
+            float cardW = 410.f, cardH = 62.f, pitch = 72.f;
+            float top = size.height - 100.f;
             for (int r = 0; r < kPerPage; r++) {
                 int index = m_page * kPerPage + r;
                 if (index >= total) break;
                 auto const& t = all[index];
-                float y = top - r * 41.f;
+                float y = top - r * pitch;
+                int beaten = beatenIn(t);
+                int count = static_cast<int>(t.levels.size());
+                bool complete = count > 0 && beaten >= count;
+                auto accent = ui::tierColor(t.levels.back().rating);
+                float left = cx - cardW / 2.f;
 
-                auto back = CCScale9Sprite::create("square02b_001.png");
-                back->setContentSize({324.f, 37.f});
-                back->setColor({0, 0, 0});
-                back->setOpacity(index % 2 == 0 ? 75 : 55);
-                back->setPosition({cx, y});
-                m_rows->addChild(back, 1);
+                if (complete) {
+                    auto glow = CCScale9Sprite::create("square02b_001.png");
+                    glow->setContentSize({cardW + 6.f, cardH + 6.f});
+                    glow->setColor({255, 214, 70});
+                    glow->setOpacity(210);
+                    glow->setPosition({cx, y});
+                    m_rows->addChild(glow, 0);
+                }
+                auto card = panel({cardW, cardH}, 135);
+                card->setPosition({cx, y});
+                m_rows->addChild(card, 1);
 
-                auto name = ui::fitLabel(t.title, "bigFont.fnt", 0.5f, 178.f);
+                // a stripe in the colour of the hardest level
+                auto stripe = CCScale9Sprite::create("square02b_001.png");
+                stripe->setContentSize({7.f, cardH - 10.f});
+                stripe->setColor(accent);
+                stripe->setPosition({left + 8.f, y});
+                m_rows->addChild(stripe, 2);
+
+                if (auto icon = CCSprite::create("icon_trail.png"_spr)) {
+                    icon->setScale(44.f / icon->getContentSize().height);
+                    icon->setPosition({left + 40.f, y});
+                    m_rows->addChild(icon, 2);
+                }
+
+                auto name = ui::fitLabel(t.title, "bigFont.fnt", 0.5f, 190.f);
                 name->setAnchorPoint({0.f, 0.5f});
-                name->setPosition({cx - 152.f, y + 7.f});
+                name->setPosition({left + 68.f, y + 15.f});
                 m_rows->addChild(name, 2);
 
-                auto info = CCLabelBMFont::create(
-                    fmt::format("{} / {} beaten   Tier {:.1f} to {:.1f}", beatenIn(t), t.levels.size(),
-                        t.levels.front().rating, t.levels.back().rating).c_str(), "chatFont.fnt");
-                info->setScale(0.7f);
+                auto info = ui::fitLabel(
+                    fmt::format("{} levels   Tier {:.1f} to {:.1f}", count, t.levels.front().rating, t.levels.back().rating),
+                    "chatFont.fnt", 0.7f, 190.f);
                 info->setAnchorPoint({0.f, 0.5f});
-                info->setColor({215, 215, 215});
-                info->setPosition({cx - 152.f, y - 9.f});
+                info->setColor({214, 214, 214});
+                info->setPosition({left + 68.f, y});
                 m_rows->addChild(info, 2);
+
+                auto bar = ui::makeBar(130.f, complete ? ccColor3B{255, 214, 70} : ccColor3B{120, 255, 0});
+                ui::setBar(bar, static_cast<float>(beaten) / static_cast<float>(std::max(1, count)));
+                bar.node->setPosition({left + 68.f, y - 19.f});
+                m_rows->addChild(bar.node, 2);
+                auto frac = CCLabelBMFont::create(
+                    complete ? "COMPLETE" : fmt::format("{}/{}", beaten, count).c_str(), "goldFont.fnt");
+                frac->setScale(0.4f);
+                frac->setAnchorPoint({0.f, 0.5f});
+                frac->setPosition({left + 204.f, y - 14.f});
+                m_rows->addChild(frac, 2);
 
                 auto open = ui::textButton("Open", 50, this, menu_selector(SavedLayer::onOpen), "GJ_button_01.png", 0.6f, 26.f);
                 open->setTag(index);
-                open->setPosition({cx + 98.f, y});
+                open->setPosition({left + cardW - 76.f, y});
                 menu->addChild(open);
 
                 auto trash = CCSprite::createWithSpriteFrameName("GJ_deleteBtn_001.png");
                 trash->setScale(0.7f);
                 auto del = CCMenuItemSpriteExtra::create(trash, this, menu_selector(SavedLayer::onDelete));
                 del->setTag(index);
-                del->setPosition({cx + 142.f, y});
+                del->setPosition({left + cardW - 24.f, y});
                 menu->addChild(del);
             }
         }
@@ -709,6 +770,209 @@ namespace {
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
     };
+
+    // ================================================================ stats
+
+    class StatsLayer : public CCLayer {
+    protected:
+        CCNode* m_dynamic = nullptr;
+
+        bool init() override {
+            if (!CCLayer::init()) return false;
+            this->setKeypadEnabled(true);
+            auto size = CCDirector::get()->getWinSize();
+            ui::addFrame(this);
+            ui::addBackButton(this, menu_selector(StatsLayer::onBack));
+
+            auto title = CCLabelBMFont::create("Your Stats", "bigFont.fnt");
+            title->setScale(0.85f);
+            title->setPosition({size.width / 2.f, size.height - 26.f});
+            this->addChild(title, 3);
+
+            this->rebuild();
+            return true;
+        }
+
+        void rebuild() {
+            if (m_dynamic) m_dynamic->removeFromParent();
+            m_dynamic = CCNode::create();
+            m_dynamic->setZOrder(2);
+            this->addChild(m_dynamic);
+
+            auto size = CCDirector::get()->getWinSize();
+            auto beaten = scan::beatenDemons();
+            auto sk = skill::compute(beaten);
+            double level = skill::effective(sk);
+            bool manual = skill::manualRating() > 0.0;
+
+            // trail levels you have beaten, across every saved trail
+            int trailBeaten = 0, trailTotal = 0;
+            if (auto gsm = GameStatsManager::sharedState()) {
+                for (auto const& t : saved::all()) {
+                    for (auto const& l : t.levels) {
+                        trailTotal++;
+                        if (gsm->hasCompletedOnlineLevel(l.id)) trailBeaten++;
+                    }
+                }
+            }
+
+            float leftW = 170.f, rightW = 290.f, gap = 8.f, panelH = 204.f;
+            float x0 = (size.width - (leftW + gap + rightW)) / 2.f;
+            float cy = size.height / 2.f - 8.f;
+            float lx = x0 + leftW / 2.f;
+            float rx = x0 + leftW + gap + rightW / 2.f;
+
+            auto leftPanel = panel({leftW, panelH});
+            leftPanel->setPosition({lx, cy});
+            m_dynamic->addChild(leftPanel, 0);
+            auto rightPanel = panel({rightW, panelH});
+            rightPanel->setPosition({rx, cy});
+            m_dynamic->addChild(rightPanel, 0);
+
+            // ---- the level badge
+            auto head = CCLabelBMFont::create("YOUR LEVEL", "goldFont.fnt");
+            head->setScale(0.5f);
+            head->setPosition({lx, cy + 88.f});
+            m_dynamic->addChild(head, 2);
+
+            auto tint = level > 0.0 ? ui::tierColor(level) : ccColor3B{150, 150, 160};
+            auto badge = CCDrawNode::create();
+            CCPoint bc = {lx, cy + 36.f};
+            auto ring = [&](float r, ccColor4F c) {
+                std::vector<CCPoint> p;
+                for (int i = 0; i < 36; i++) {
+                    float a = 6.2831853f * static_cast<float>(i) / 36.f;
+                    p.push_back(ccp(bc.x + std::cos(a) * r, bc.y + std::sin(a) * r));
+                }
+                badge->drawPolygon(p.data(), 36, c, 0.f, ccColor4F{0.f, 0.f, 0.f, 0.f});
+            };
+            auto c4 = [](ccColor3B c, float lift, float a) {
+                auto up = [&](GLubyte v) { return std::clamp(v / 255.f + lift, 0.f, 1.f); };
+                return ccColor4F{up(c.r), up(c.g), up(c.b), a};
+            };
+            ring(41.f, ccColor4F{0.f, 0.f, 0.f, 0.35f});
+            ring(39.f, ccColor4F{0.f, 0.f, 0.f, 1.f});
+            ring(36.f, c4(tint, -0.15f, 1.f));
+            ring(32.5f, c4(tint, 0.f, 1.f));
+            ring(26.f, c4(tint, 0.14f, 1.f));
+            m_dynamic->addChild(badge, 1);
+
+            auto number = ui::fitLabel(level > 0.0 ? fmt::format("{:.1f}", level) : std::string("-"), "bigFont.fnt", 0.85f, 52.f);
+            number->setPosition(bc);
+            m_dynamic->addChild(number, 2);
+
+            auto tname = CCLabelBMFont::create(ui::tierName(level).c_str(), "goldFont.fnt");
+            tname->setScale(0.6f);
+            tname->setPosition({lx, cy - 16.f});
+            m_dynamic->addChild(tname, 2);
+
+            auto note = CCLabelBMFont::create(manual ? "set by you" : "worked out for you", "chatFont.fnt");
+            note->setScale(0.7f);
+            note->setColor({200, 200, 200});
+            note->setPosition({lx, cy - 31.f});
+            m_dynamic->addChild(note, 2);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            m_dynamic->addChild(menu, 3);
+            auto lower = ui::textButton("-1", 30, this, menu_selector(StatsLayer::onLower), "GJ_button_04.png", 0.6f, 24.f);
+            auto autoBtn = ui::textButton("Auto", 42, this, menu_selector(StatsLayer::onAuto), "GJ_button_04.png", 0.6f, 24.f);
+            auto higher = ui::textButton("+1", 30, this, menu_selector(StatsLayer::onHigher), "GJ_button_04.png", 0.6f, 24.f);
+            lower->setPosition({lx - 52.f, cy - 58.f});
+            autoBtn->setPosition({lx, cy - 58.f});
+            higher->setPosition({lx + 52.f, cy - 58.f});
+            menu->addChild(lower);
+            menu->addChild(autoBtn);
+            menu->addChild(higher);
+            auto adj = CCLabelBMFont::create("change your level", "chatFont.fnt");
+            adj->setScale(0.6f);
+            adj->setColor({170, 170, 170});
+            adj->setPosition({lx, cy - 80.f});
+            m_dynamic->addChild(adj, 2);
+
+            // ---- the chart
+            auto chartTitle = CCLabelBMFont::create("DEMONS BEATEN BY TIER", "goldFont.fnt");
+            chartTitle->setScale(0.5f);
+            chartTitle->setPosition({rx, cy + 88.f});
+            m_dynamic->addChild(chartTitle, 2);
+
+            int most = 1;
+            for (int n : sk.perBand) most = std::max(most, n);
+            float rowTop = cy + 62.f;
+            for (int i = 0; i < skill::kBands; i++) {
+                float y = rowTop - static_cast<float>(i) * 17.5f;
+                float lo = static_cast<float>(skill::kBandLo[i]), hi = static_cast<float>(skill::kBandHi[i]);
+                auto bandColor = ui::tierColor((lo + hi) / 2.f);
+
+                auto name = CCLabelBMFont::create(fmt::format("{}-{}", skill::kBandLo[i], skill::kBandHi[i]).c_str(), "goldFont.fnt");
+                name->setScale(0.4f);
+                name->setAnchorPoint({1.f, 0.5f});
+                name->setPosition({rx - rightW / 2.f + 46.f, y});
+                m_dynamic->addChild(name, 2);
+
+                auto bar = ui::makeBar(170.f, bandColor);
+                bar.node->setPosition({rx - rightW / 2.f + 54.f, y - bar.node->getContentSize().height / 2.f});
+                ui::setBar(bar, static_cast<float>(sk.perBand[i]) / static_cast<float>(most));
+                m_dynamic->addChild(bar.node, 2);
+
+                auto count = CCLabelBMFont::create(std::to_string(sk.perBand[i]).c_str(), "bigFont.fnt");
+                count->setScale(0.34f);
+                count->setAnchorPoint({0.f, 0.5f});
+                count->setPosition({rx - rightW / 2.f + 232.f, y});
+                m_dynamic->addChild(count, 2);
+            }
+
+            // ---- the numbers underneath
+            std::string hardest = sk.beaten > 0
+                ? fmt::format("Hardest: {}  ({})", sk.hardestName.empty() ? std::string("-") : sk.hardestName, ui::tierText(sk.hardestRating))
+                : std::string("No classic demons found yet");
+            auto hardLabel = ui::fitLabel(hardest, "chatFont.fnt", 0.8f, rightW - 20.f);
+            hardLabel->setPosition({rx, cy - 74.f});
+            m_dynamic->addChild(hardLabel, 2);
+            auto totals = ui::fitLabel(
+                fmt::format("{} classic demons   -   {} of {} trail levels beaten", sk.beaten, trailBeaten, trailTotal),
+                "chatFont.fnt", 0.72f, rightW - 20.f);
+            totals->setColor({205, 205, 205});
+            totals->setPosition({rx, cy - 90.f});
+            m_dynamic->addChild(totals, 2);
+
+            auto recheck = ui::textButton("Recheck my demons", 130, this, menu_selector(StatsLayer::onRecheck), "GJ_button_01.png", 0.55f, 24.f);
+            recheck->setPosition({size.width / 2.f, 22.f});
+            menu->addChild(recheck);
+        }
+
+        double current() {
+            auto sk = skill::compute(scan::beatenDemons());
+            return skill::effective(sk);
+        }
+
+    public:
+        static StatsLayer* create() {
+            auto ret = new StatsLayer();
+            if (ret->init()) {
+                ret->autorelease();
+                return ret;
+            }
+            delete ret;
+            return nullptr;
+        }
+
+        void onLower(CCObject*) {
+            skill::setManualRating(std::max(1.0, this->current() - 1.0));
+            this->rebuild();
+        }
+        void onHigher(CCObject*) {
+            skill::setManualRating(std::min(39.0, this->current() + 1.0));
+            this->rebuild();
+        }
+        void onAuto(CCObject*) {
+            skill::setManualRating(0.0);
+            this->rebuild();
+        }
+        void onRecheck(CCObject*) { screens::rescan(); }
+        void onBack(CCObject*) { this->keyBackClicked(); }
+        void keyBackClicked() override { ui::popLayer(); }
+    };
 }
 
 // ==================================================================== public
@@ -746,5 +1010,10 @@ void screens::handle(flows::Outcome out, bool replaceCurrent) {
 
 void screens::showSaved() {
     auto layer = SavedLayer::create();
+    if (layer) ui::pushLayer(layer);
+}
+
+void screens::showStats() {
+    auto layer = StatsLayer::create();
     if (layer) ui::pushLayer(layer);
 }

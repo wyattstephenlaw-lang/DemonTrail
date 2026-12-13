@@ -20,12 +20,12 @@ namespace {
     std::string savedFile() { return Mod::get()->getSaveDir().string() + "/saved-trails.txt"; }
     std::string progressFile() { return Mod::get()->getSaveDir().string() + "/trail-progress.txt"; }
 
-    std::vector<Trail>& store() {
-        static std::vector<Trail> s_trails;
-        static bool s_loaded = false;
-        if (!s_loaded) {
-            s_loaded = true;
-            std::ifstream in(savedFile());
+    std::string yoursFile() { return Mod::get()->getSaveDir().string() + "/your-trail.txt"; }
+
+    std::vector<Trail> readTrails(std::string const& path) {
+        std::vector<Trail> s_trails;
+        {
+            std::ifstream in(path);
             std::string line;
             while (std::getline(in, line)) {
                 if (line.size() > 2 && line[0] == 'T' && line[1] == '|') {
@@ -55,16 +55,28 @@ namespace {
         return s_trails;
     }
 
-    void writeStore() {
-        std::ofstream out(savedFile(), std::ios::trunc);
+    void writeTrails(std::string const& path, std::vector<Trail> const& trails) {
+        std::ofstream out(path, std::ios::trunc);
         if (!out) return;
-        for (auto const& t : store()) {
+        for (auto const& t : trails) {
             out << "T|" << clean(t.title) << "\n";
             for (auto const& l : t.levels) {
                 out << "L|" << l.id << "|" << l.rating << "|" << clean(l.name) << "|" << clean(l.creator) << "\n";
             }
         }
     }
+
+    std::vector<Trail>& store() {
+        static std::vector<Trail> s_trails;
+        static bool s_loaded = false;
+        if (!s_loaded) {
+            s_loaded = true;
+            s_trails = readTrails(savedFile());
+        }
+        return s_trails;
+    }
+
+    void writeStore() { writeTrails(savedFile(), store()); }
 
     std::map<std::string, int>& progress() {
         static std::map<std::string, int> s_progress;
@@ -153,4 +165,19 @@ std::optional<std::string> saved::nameFor(int levelId) {
         }
     }
     return std::nullopt;
+}
+
+std::optional<Trail> saved::loadYours() {
+    auto list = readTrails(yoursFile());
+    if (list.empty()) return std::nullopt;
+    return list.front();
+}
+
+void saved::storeYours(Trail const& trail) {
+    writeTrails(yoursFile(), {trail});
+    saved::remember(trail);
+}
+
+void saved::clearYours() {
+    writeTrails(yoursFile(), {});
 }

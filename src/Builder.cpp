@@ -21,9 +21,8 @@ namespace {
 
     // The best few levels near one wanted tier. Levels people enjoyed come first, and levels
     // you have not beaten yet come before ones you already have.
-    std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip) {
+    std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip, size_t kWanted) {
         auto stats = GameStatsManager::sharedState();
-        constexpr size_t kWanted = 6;
 
         std::vector<std::pair<double, int>> scored;
         for (double radius : {0.7, 1.6, 3.5}) {
@@ -117,9 +116,15 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
         std::set<int> skip;
         if (st->target) skip.insert(st->target->id);
         std::vector<int> ask;
+        // long trails look at fewer candidates per slot, so loading stays quick
+        size_t perSlot = st->wanted.size() > 16 ? 3 : (st->wanted.size() > 10 ? 4 : 6);
         for (double want : st->wanted) {
-            auto list = pickCandidates(*st->table, want, skip);
-            for (int id : list) ask.push_back(id);
+            auto list = pickCandidates(*st->table, want, skip, perSlot);
+            // each slot gets its own levels, so neighbouring slots never fight over one
+            for (int id : list) {
+                ask.push_back(id);
+                skip.insert(id);
+            }
             st->candidates.push_back(std::move(list));
         }
         if (ask.empty()) {
