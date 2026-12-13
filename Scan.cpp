@@ -1,5 +1,5 @@
 #include "Scan.hpp"
-#include "Gddl.hpp"
+#include "Sheet.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <functional>
@@ -12,8 +12,6 @@
 using namespace geode::prelude;
 
 namespace {
-    constexpr int kSectionSize = 40;
-    
     // id -> (rating, name). rating < 0 means "not a classic demon".
     struct Known {
         double rating = -1.0;
@@ -140,26 +138,20 @@ namespace {
 
     struct RunState {
         std::vector<int> todo;            // levels nobody has looked at yet
-        size_t aNext = 0;                 // next batch start in `todo`
-        int aDone = 0;                    // levels GD has told us about
-        std::vector<int> candidates;      // demons (or unknown) that GDDL must rate
-        size_t bNext = 0;
-        int bDone = 0;
-        bool inB = false;
-        std::map<int, int> tries;
+        std::vector<int> verify;          // levels that are on GDDL: GD double-checks them
+        size_t aNext = 0;
+        int aDone = 0;
+        int stage = 0;                    // 0 download, 1 match, 2 verify with GD
         int batchTries = 0;
         int serial = 0;                   // guards against a late answer from an old request
         Ref<BatchLoader> loader;
-        float gap = 0.35f;                // pause between GDDL requests, grows when it says "slow down"
+        std::shared_ptr<sheet::Table> table;
         int alreadyKnown = 0;
         int knownDemons = 0;
         int confirmed = 0;
         int total = 0;
-        int failures = 0;
-        int skipped = 0;
         std::string lastDemon;
         std::string note;
-        bool stopped = false;
         std::string error;
         scan::ProgressCallback onProgress;
         scan::DoneCallback onDone;
@@ -174,28 +166,27 @@ namespace {
         if (!st->onProgress) return;
         scan::Progress p;
         p.total = st->total;
-        int todoCount = static_cast<int>(st->todo.size());
-        if (!st->inB) {
-            float a = todoCount > 0 ? static_cast<float>(st->aDone) / static_cast<float>(todoCount) : 1.f;
-            p.fraction = 0.7f * a;
-            int sections = std::max(1, (todoCount + kSectionSize - 1) / kSectionSize);
-            int pos = std::min(st->aDone, std::max(0, todoCount - 1));
-            int section = std::min(sections, pos / kSectionSize + 1);
-            int first = st->alreadyKnown + (section - 1) * kSectionSize + 1;
-            int last = std::min(st->alreadyKnown + todoCount, st->alreadyKnown + section * kSectionSize);
-            p.status = fmt::format("Checking levels {}-{} of {}", first, last, st->total);
-            p.section = fmt::format("Section {} of {}", section, sections);
-            p.demonsFound = st->knownDemons + static_cast<int>(st->candidates.size());
+        p.demonsFound = st->knownDemons + st->confirmed;
+        int n = static_cast<int>(st->verify.size());
+        if (st->stage == 0) {
+            p.fraction = 0.08f;
+            p.status = "Downloading the GDDL ratings list";
+            p.section = "Step 1 of 3";
+            p.note = "One quick download, no waiting on GDDL's website";
+        } else if (st->stage == 1) {
+            p.fraction = 0.3f;
+            p.status = fmt::format("Matching your {} completed levels", st->total);
+            p.section = "Step 2 of 3";
         } else {
-            int cands = static_cast<int>(st->candidates.size());
-            float b = cands > 0 ? static_cast<float>(st->bDone) / static_cast<float>(cands) : 1.f;
-            p.fraction = 0.7f + 0.3f * b;
-            p.status = fmt::format("Rating your demons: {} of {}", std::min(st->bDone + 1, cands), cands);
-            p.section = "Last step";
-            p.demonsFound = st->knownDemons + st->confirmed;
+            float a = n > 0 ? static_cast<float>(st->aDone) / static_cast<float>(n) : 1.f;
+            p.fraction = 0.35f + 0.65f * a;
+            int first = std::min(n, st->aDone + 1);
+            int last = std::min(n, st->aDone + 10);
+            p.status = fmt::format("Checking demons {}-{} of {}", first, last, n);
+            p.section = "Step 3 of 3";
+            p.note = !st->note.empty() ? st->note
+                : (st->lastDemon.empty() ? std::string() : fmt::format("Latest: {}", st->lastDemon));
         }
-        p.note = !st->note.empty() ? st->note
-            : (st->lastDemon.empty() ? std::string() : fmt::format("Latest: {}", st->lastDemon));
         st->onProgress(p);
     }
 
@@ -208,28 +199,34 @@ namespace {
         }
     }
 
-    void stepA(std::shared_ptr<RunState> st);
-    void stepB(std::shared_ptr<RunState> st);
-
-    void markNotDemon(std::shared_ptr<RunState> const& st, int id) {
-        (void)st;
+    void markNotDemon(int id) {
         cache()[id] = Known{};
     }
 
-    // ---- phase A: ask GD which of your levels are classic demons (10 levels per request)
+    void rememberDemon(std::shared_ptr<RunState> const& st, int id, std::string name) {
+        std::replace(name.begin(), name.end(), '|', ' ');
+        std::replace(name.begin(), name.end(), '\n', ' ');
+        if (name.empty()) name = fmt::format("Level {}", id);
+        Known k;
+        k.rating = st->table->at(id);
+        k.name = name;
+        cache()[id] = std::move(k);
+        st->confirmed++;
+        st->lastDemon = name;
+    }
+
+    // ---- step 3: ask GD about the levels that are on GDDL (10 per request), to drop platformers
+    //      and to get the proper level name
     void stepA(std::shared_ptr<RunState> st) {
         if (isCancelled(st)) { saveCache(); return; }
-        if (st->aNext >= st->todo.size()) {
-            st->inB = true;
-            st->note.clear();
-            report(st);
-            stepB(st);
+        if (st->aNext >= st->verify.size()) {
+            finishRun(st);
             return;
         }
 
         size_t first = st->aNext;
-        size_t last = std::min(st->todo.size(), first + 10);
-        std::vector<int> batch(st->todo.begin() + first, st->todo.begin() + last);
+        size_t last = std::min(st->verify.size(), first + 10);
+        std::vector<int> batch(st->verify.begin() + first, st->verify.begin() + last);
         int serial = ++st->serial;
 
         if (!st->loader) {
@@ -257,19 +254,19 @@ namespace {
                     int id = lvl->m_levelID.value();
                     if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
                     bool demon = lvl->m_demon.value() != 0 && !lvl->isPlatformer();
-                    if (demon) st->candidates.push_back(id);
-                    else markNotDemon(st, id);
+                    if (demon) rememberDemon(st, id, std::string(lvl->m_levelName));
+                    else markNotDemon(id);
                 }
                 for (int id : batch) {
-                    if (!seen.contains(id)) markNotDemon(st, id); // deleted levels
+                    if (!seen.contains(id)) markNotDemon(id); // deleted levels
                 }
                 st->aDone += static_cast<int>(batch.size());
                 st->aNext = last;
                 st->batchTries = 0;
                 st->note.clear();
                 report(st);
-                if ((st->aNext / 10) % 5 == 0) saveCache();
-                RetryTimer::run(0.25f, [st]() { stepA(st); });
+                saveCache();
+                RetryTimer::run(0.2f, [st]() { stepA(st); });
                 return;
             }
 
@@ -279,13 +276,14 @@ namespace {
                 RetryTimer::run(2.f * st->batchTries, [st]() { stepA(st); });
                 return;
             }
-            // GD wouldn't answer: let GDDL sort this batch out itself
-            for (int id : batch) st->candidates.push_back(id);
+            // GD wouldn't answer: they are on the GDDL list, so count them as demons
+            for (int id : batch) rememberDemon(st, id, "");
             st->aDone += static_cast<int>(batch.size());
             st->aNext = last;
             st->batchTries = 0;
             report(st);
-            RetryTimer::run(0.25f, [st]() { stepA(st); });
+            saveCache();
+            RetryTimer::run(0.2f, [st]() { stepA(st); });
         };
 
         st->loader->request(batch, handle);
@@ -296,73 +294,6 @@ namespace {
                 handle(false, nullptr);
             }
         });
-    }
-
-    // ---- phase B: ask GDDL for each demon's rating, one at a time, politely
-    void lookupB(std::shared_ptr<RunState> st, int id) {
-        gddl::lookup(id, [st, id](gddl::Lookup result) {
-            if (isCancelled(st)) { saveCache(); return; }
-
-            if (result.status == gddl::LookupStatus::Failed) {
-                int tries = ++st->tries[id];
-                bool limited = result.code == 429;
-                int maxTries = limited ? 12 : 4;
-                if (tries < maxTries) {
-                    float wait = limited
-                        ? std::max(static_cast<float>(result.retryAfter), 2.f * static_cast<float>(std::min(tries, 5)))
-                        : 1.5f * static_cast<float>(tries);
-                    if (limited) {
-                        st->gap = std::min(2.f, st->gap * 1.5f);
-                        st->note = fmt::format("GDDL asked us to slow down. Waiting {} seconds...", static_cast<int>(std::ceil(wait)));
-                        report(st);
-                    }
-                    RetryTimer::run(wait, [st, id]() {
-                        if (isCancelled(st)) { saveCache(); return; }
-                        lookupB(st, id);
-                    });
-                    return;
-                }
-                // give up on this one level for now (it is not saved, so it is tried again next time)
-                st->skipped++;
-                st->failures++;
-                st->bDone++;
-                if (st->failures >= 5 && st->error.empty()) {
-                    std::string why = result.code > 0
-                        ? fmt::format("GDDL answered with error {}.", result.code)
-                        : std::string("Couldn't connect to GDDL.");
-                    st->error = fmt::format("{} Try again in a minute.", why);
-                    st->stopped = true;
-                }
-            } else {
-                st->failures = 0;
-                st->note.clear();
-                st->gap = std::max(0.3f, st->gap * 0.95f);
-                Known k;
-                if (result.status == gddl::LookupStatus::Demon) {
-                    k.rating = result.level.rating;
-                    k.name = result.level.name;
-                    std::replace(k.name.begin(), k.name.end(), '|', ' ');
-                    std::replace(k.name.begin(), k.name.end(), '\n', ' ');
-                    st->confirmed++;
-                    st->lastDemon = k.name;
-                }
-                cache()[id] = std::move(k);
-                st->bDone++;
-                if (st->bDone % 10 == 0) saveCache();
-            }
-            report(st);
-            RetryTimer::run(st->gap, [st]() { stepB(st); });
-        });
-    }
-
-    void stepB(std::shared_ptr<RunState> st) {
-        if (isCancelled(st)) { saveCache(); return; }
-        if (st->stopped || st->bNext >= st->candidates.size()) {
-            finishRun(st);
-            return;
-        }
-        int id = st->candidates[st->bNext++];
-        lookupB(st, id);
     }
 }
 
@@ -392,8 +323,33 @@ void scan::run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr
     st->onDone = std::move(onDone);
     st->cancelled = std::move(cancelled);
 
+    if (st->todo.empty()) {
+        st->stage = 2;
+        report(st);
+        finishRun(st);
+        return;
+    }
+
     report(st);
-    stepA(st);
+    sheet::load([st](sheet::Result result) {
+        if (isCancelled(st)) return;
+        if (!result.table) {
+            st->error = result.error;
+            finishRun(st);
+            return;
+        }
+        st->table = result.table;
+        st->stage = 1;
+        report(st);
+        for (int id : st->todo) {
+            if (st->table->contains(id)) st->verify.push_back(id);
+            else markNotDemon(id);
+        }
+        saveCache();
+        st->stage = 2;
+        report(st);
+        RetryTimer::run(0.4f, [st]() { stepA(st); });
+    });
 }
 
 void scan::clearCache() {

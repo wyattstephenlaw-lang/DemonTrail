@@ -1,13 +1,13 @@
 # Trail
 
-> ## REQUIRES the Node IDs mod
-> Demon Trails needs **Node IDs** (`geode.node-ids`) to place its button on the Create page. Geode installs it for you automatically when you install this mod. If the Trail button is missing, open the Geode menu and make sure **Node IDs** is installed and enabled.
+> ## REQUIRES two mods: Node IDs and GDDL Integration
+> **Node IDs** (`geode.node-ids`) places the Trail button on the Create page. **GDDL Integration** (`b1rtek.gddlintegration`) is the GDDL mod that keeps the ratings list on your device. Geode installs both for you automatically when you install this mod. If the Trail button is missing, open the Geode menu and make sure both are installed and enabled.
 
 Adds a **Trail** button to the Create menu. It sits in the bottom row, right before Search. Press it and Demon Trails looks at the classic demons you have beaten, then uses [GDDL](https://gdladder.com) ratings to build step-by-step trails of levels that climb toward harder demons.
 
 ## The first time
 
-The first time you press Trail, the mod checks every level you have completed against GDDL. It shows a loading screen with how far along it is, which section of levels it is checking and how many classic demons it has found. **This can take a minute.** The answers are saved, so next time only new levels are checked.
+The first time you press Trail, the mod downloads the GDDL ratings list in one go (the same public list GDDL Integration uses, so it never floods GDDL's website), matches it against every level you have completed, and has Geometry Dash confirm which ones are classic demons. A loading screen shows each step and how many demons it has found. **This can take a minute.** The answers are saved, so next time only new levels are checked.
 
 ## The Trail menu
 
@@ -21,7 +21,7 @@ Trails are shown as GD's normal level list. Each level also gets its tier and pl
 
 ## Good to know
 
-- Needs an internet connection. Ratings come from GDDL.
+- Needs an internet connection the first time. Ratings come from GDDL. The downloaded list is kept for a few days, and if a download ever fails, the saved copy (or GDDL Integration's own list) is used.
 - Platformer demons are left out: only classic levels count.
 - Your level is the average of your few hardest classic demons, so a couple of lucky hard ones among lots of easy ones don't throw it off.
 - Only demons with a GDDL rating can be used.

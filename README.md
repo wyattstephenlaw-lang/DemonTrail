@@ -2,7 +2,7 @@
 
 A Geode mod for Geometry Dash 2.2091 by zoomport.
 
-> **Requires the Node IDs mod** (`geode.node-ids`). Geode installs it automatically as a dependency.
+> **Requires the Node IDs mod** (`geode.node-ids`) and the **GDDL Integration mod** (`b1rtek.gddlintegration`). Geode installs both automatically as dependencies.
 
 It adds a **Trail** button to the Create menu page: bottom row, second to last, right before Search. It opens a Demon Progression-style menu:
 
@@ -19,7 +19,7 @@ Trails are shown as GD's normal level list (10 per page). Each level gets its ti
 ## How it works
 
 - **Ratings** come from [GDDL](https://gdladder.com) (`/api/levels`). Any demon with a GDDL rating can be a trail target.
-- **The first time you press Trail**, the mod reads every level your save says you completed and asks GDDL about each one (about six at a time). A loading screen shows the section it is checking and how many classic demons it has found. The answers are saved, so later it only checks new levels.
+- **The first time you press Trail**, the mod downloads the GDDL ratings list once (the same public spreadsheet GDDL Integration uses), matches it against every level your save says you completed, then asks Geometry Dash about the matches (ten at a time) to drop platformers. A loading screen shows each step. The answers are saved, so later it only checks new levels. If the download fails it falls back to its saved copy, then to GDDL Integration's own saved list.
 - **Your level** is the k-th hardest classic demon you have beaten (k grows as you beat more demons), so a few lucky hard demons among lots of easy ones don't inflate it. You can change it in **Stats**.
 - **Trails** split the climb from your level to the target into evenly spaced rating steps and pick a popular classic demon near each step.
 - Platformer demons are left out.

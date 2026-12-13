@@ -8,7 +8,7 @@
 	"name": "Demon Trails",
 	"version": "v1.0.0",
 	"developer": "zoomport",
-	"description": "REQUIRES Node IDs (Geode installs it for you). Adds a Trail button to the Create page that reads the classic demons you've beaten and builds step-by-step trails up to any demon using GDDL ratings.",
+	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the classic demons you've beaten and builds step-by-step trails up to any demon using GDDL ratings.",
 	"tags": [
 		"enhancement",
 		"interface",
@@ -23,6 +23,10 @@
 	"dependencies": {
 		"geode.node-ids": {
 			"version": ">=1.24.0",
+			"importance": "required"
+		},
+		"b1rtek.gddlintegration": {
+			"version": ">=1.0.0",
 			"importance": "required"
 		}
 	}

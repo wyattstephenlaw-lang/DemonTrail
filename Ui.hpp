@@ -16,7 +16,7 @@ CCMenuItemSpriteExtra* textButton(
 
 // The green two-tone button used on GD's Create page: icon above, name below.
 // `iconFile` is one of this mod's icon images, e.g. "icon_trail.png".
-cocos2d::CCNode* greenButton(char const* label, char const* iconFile, cocos2d::CCSize size);
+cocos2d::CCNode* greenButton(char const* label, char const* iconFile, cocos2d::CCSize size, float fit = 0.98f);
 
 // GD-style screen frame: coloured background, the two corner pieces.
 void addFrame(cocos2d::CCLayer* layer);

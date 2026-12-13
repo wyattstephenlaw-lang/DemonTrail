@@ -14,6 +14,7 @@ project(DemonTrails VERSION 1.0.0)
 add_library(${PROJECT_NAME} SHARED
     src/Ui.cpp
     src/Gddl.cpp
+    src/Sheet.cpp
     src/Scan.cpp
     src/Builder.cpp
     src/Flows.cpp
