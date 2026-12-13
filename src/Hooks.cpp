@@ -59,7 +59,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
         float widest = std::max(base.width, 1.f);
         float k = std::min(1.f, 446.f / (count * widest + (count - 1) * gap));
 
-        auto spr = ui::greenButton("Trail", "icon_trail.png", base);
+        auto spr = ui::greenButton("Trail", "icon_trail.png", base, 0.87f);
         auto trail = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         trail->setID("trail-button"_spr);
 
@@ -82,7 +82,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
 
     void addCornerButton() {
         auto winSize = CCDirector::get()->getWinSize();
-        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f});
+        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f}, 0.87f);
         auto item = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         item->setID("trail-button"_spr);
         auto menu = CCMenu::create();

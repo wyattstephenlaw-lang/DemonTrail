@@ -122,13 +122,12 @@ namespace {
         }
 
         void showProgress(scan::Progress const& p) {
-            float fraction = p.total > 0 ? static_cast<float>(p.checked) / static_cast<float>(p.total) : 1.f;
-            ui::setBar(m_bar, fraction);
-            m_percent->setString(fmt::format("{}%", static_cast<int>(fraction * 100.f)).c_str());
-            m_status->setString(fmt::format("Checking levels {}-{} of {}", p.firstInSection, p.lastInSection, p.total).c_str());
-            m_section->setString(fmt::format("Section {} of {}", p.section, p.sections).c_str());
+            ui::setBar(m_bar, p.fraction);
+            m_percent->setString(fmt::format("{}%", static_cast<int>(p.fraction * 100.f)).c_str());
+            m_status->setString(p.status.c_str());
+            m_section->setString(p.section.c_str());
             m_found->setString(fmt::format("Classic demons found: {}", p.demonsFound).c_str());
-            if (!p.lastDemon.empty()) m_latest->setString(fmt::format("Latest: {}", p.lastDemon).c_str());
+            m_latest->setString(p.note.c_str());
         }
 
         void fail(std::string const& error) {

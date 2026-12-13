@@ -2,11 +2,82 @@
 #include <Geode/Geode.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
+#include <algorithm>
+#include <deque>
 
 using namespace geode::prelude;
 
 namespace {
     char const* kUserAgent = "DemonTrails/1.0 (Geode mod)";
+
+    // ---- every GDDL request goes through one queue: one at a time, a short pause between them,
+    //      and a wait-and-retry whenever GDDL answers "too many requests" (429).
+    using Handler = std::function<void(web::WebResponse)>;
+
+    class Later : public CCNode {
+    public:
+        std::function<void()> m_fn;
+        static void run(float delay, std::function<void()> fn) {
+            auto scene = CCDirector::get()->getRunningScene();
+            if (!scene) { fn(); return; }
+            auto node = new Later();
+            node->init();
+            node->autorelease();
+            node->m_fn = std::move(fn);
+            scene->addChild(node);
+            node->scheduleOnce(schedule_selector(Later::fire), delay);
+        }
+        void fire(float) {
+            auto fn = std::move(m_fn);
+            this->removeFromParent();
+            if (fn) fn();
+        }
+    };
+
+    struct Job {
+        std::function<void(Handler)> start;
+        Handler handle;
+        int tries = 0;
+    };
+
+    std::deque<std::shared_ptr<Job>>& jobs() { static std::deque<std::shared_ptr<Job>> q; return q; }
+    bool& busy() { static bool b = false; return b; }
+
+    void pump();
+
+    void runJob(std::shared_ptr<Job> job) {
+        job->start([job](web::WebResponse res) {
+            if (res.code() == 429 && job->tries < 8) {
+                job->tries++;
+                int wait = 0;
+                if (auto header = res.header("Retry-After")) {
+                    try { wait = std::stoi(std::string(*header)); } catch (...) {}
+                }
+                float delay = std::max(static_cast<float>(wait), 2.f * static_cast<float>(std::min(job->tries, 5)));
+                Later::run(delay, [job]() { runJob(job); });
+                return;
+            }
+            busy() = false;
+            job->handle(std::move(res));
+            Later::run(0.4f, []() { pump(); });
+        });
+    }
+
+    void pump() {
+        if (busy() || jobs().empty()) return;
+        busy() = true;
+        auto job = jobs().front();
+        jobs().pop_front();
+        runJob(job);
+    }
+
+    void enqueue(std::function<void(Handler)> start, Handler handle) {
+        auto job = std::make_shared<Job>();
+        job->start = std::move(start);
+        job->handle = std::move(handle);
+        jobs().push_back(job);
+        pump();
+    }
 
     std::string describeFailure(web::WebResponse const& res) {
         if (res.code() == 404) return "Not found on GDDL.";
@@ -48,19 +119,20 @@ namespace {
 }
 
 void gddl::search(Query q, ListCallback cb) {
-    web::WebRequest req;
-    req.userAgent(kUserAgent);
-    req.param("limit", q.limit);
-    req.param("page", q.page);
-    req.param("sort", q.sort);
-    req.param("sortDirection", q.dir);
-    if (q.minRating >= 0) req.param("minRating", q.minRating);
-    if (q.maxRating >= 0) req.param("maxRating", q.maxRating);
-    if (q.length >= 0) req.param("length", std::to_string(q.length));
-    if (!q.name.empty()) req.param("name", q.name);
-
-    async::spawn(
-        req.get("https://gdladder.com/api/levels"),
+    enqueue(
+        [q](Handler h) {
+            web::WebRequest req;
+            req.userAgent(kUserAgent);
+            req.param("limit", q.limit);
+            req.param("page", q.page);
+            req.param("sort", q.sort);
+            req.param("sortDirection", q.dir);
+            if (q.minRating >= 0) req.param("minRating", q.minRating);
+            if (q.maxRating >= 0) req.param("maxRating", q.maxRating);
+            if (q.length >= 0) req.param("length", std::to_string(q.length));
+            if (!q.name.empty()) req.param("name", q.name);
+            async::spawn(req.get("https://gdladder.com/api/levels"), std::move(h));
+        },
         [cb = std::move(cb)](web::WebResponse res) {
             if (!res.ok()) {
                 cb(false, {}, describeFailure(res));
@@ -102,11 +174,12 @@ void gddl::search(Query q, ListCallback cb) {
 }
 
 void gddl::byId(int levelId, LevelCallback cb) {
-    web::WebRequest req;
-    req.userAgent(kUserAgent);
-
-    async::spawn(
-        req.get(fmt::format("https://gdladder.com/api/levels/{}", levelId)),
+    enqueue(
+        [levelId](Handler h) {
+            web::WebRequest req;
+            req.userAgent(kUserAgent);
+            async::spawn(req.get(fmt::format("https://gdladder.com/api/levels/{}", levelId)), std::move(h));
+        },
         [cb = std::move(cb)](web::WebResponse res) {
             if (!res.ok()) {
                 if (res.code() == 404) {
@@ -145,6 +218,9 @@ void gddl::lookup(int levelId, std::function<void(Lookup)> cb) {
             if (!res.ok()) {
                 out.status = res.code() == 404 ? LookupStatus::NotADemon : LookupStatus::Failed;
                 out.message = std::string(res.errorMessage());
+                if (auto wait = res.header("Retry-After")) {
+                    try { out.retryAfter = std::stoi(std::string(*wait)); } catch (...) {}
+                }
                 cb(std::move(out));
                 return;
             }

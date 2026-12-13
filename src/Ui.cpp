@@ -26,15 +26,17 @@ CCMenuItemSpriteExtra* ui::textButton(char const* text, int width, CCObject* tar
     return CCMenuItemSpriteExtra::create(spr, target, selector);
 }
 
-CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size) {
+CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, float fit) {
     auto holder = CCNode::create();
     holder->setContentSize(size);
     holder->setAnchorPoint({0.5f, 0.5f});
+    float shrink = fit / 0.98f;
 
     // fit the base art inside `size`, keeping its proportions
     if (auto base = CCSprite::create("trail_button.png"_spr)) {
         auto bs = base->getContentSize();
-        float k = std::min(size.width / bs.width, size.height / bs.height);
+        // the art has a soft shadow around it, so fit it a touch larger than the box
+        float k = fit * std::min(size.width / bs.width, size.height / bs.height);
         base->setScale(k);
         base->setPosition({size.width / 2.f, size.height / 2.f});
         holder->addChild(base);
@@ -42,14 +44,14 @@ CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size) {
 
     if (auto icon = CCSprite::create(fmt::format("{}/{}", Mod::get()->getID(), iconFile).c_str())) {
         auto is = icon->getContentSize();
-        float k = (size.height * 0.56f) / is.height;
+        float k = (size.height * 0.66f * shrink) / is.height;
         icon->setScale(k);
-        icon->setPosition({size.width / 2.f, size.height * 0.60f});
+        icon->setPosition({size.width / 2.f, size.height * (0.5f + 0.07f * shrink)});
         holder->addChild(icon, 1);
     }
 
-    auto text = fitLabel(label, "bigFont.fnt", 0.5f * (size.width / 84.f), size.width * 0.80f);
-    text->setPosition({size.width / 2.f, size.height * 0.19f});
+    auto text = fitLabel(label, "bigFont.fnt", 0.5f * (size.width / 84.f) * shrink, size.width * 0.80f * shrink);
+    text->setPosition({size.width / 2.f, size.height * (0.5f - 0.31f * shrink)});
     holder->addChild(text, 2);
     return holder;
 }

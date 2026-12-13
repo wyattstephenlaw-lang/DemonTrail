@@ -34,6 +34,7 @@ struct Lookup {
     TrailLevel level;
     int code = 0;          // HTTP code when it failed (0 = no answer at all)
     std::string message;   // what went wrong, for the error text
+    int retryAfter = 0;    // seconds GDDL asked us to wait (429), 0 = not said
 };
 void lookup(int levelId, std::function<void(Lookup)> callback);
 

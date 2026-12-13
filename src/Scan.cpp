@@ -1,19 +1,17 @@
 #include "Scan.hpp"
-#include "Gddl.hpp"
+#include "Sheet.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <functional>
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <set>
 #include <sstream>
 
 using namespace geode::prelude;
 
 namespace {
-    constexpr int kSectionSize = 40;
-    constexpr int kParallel = 3;
-
     // id -> (rating, name). rating < 0 means "not a classic demon".
     struct Known {
         double rating = -1.0;
@@ -80,7 +78,7 @@ namespace {
         return ids;
     }
 
-    // Waits a moment, then runs a function. Used to retry a lookup GDDL turned away.
+    // Waits a moment, then runs a function.
     class RetryTimer : public CCNode {
     public:
         std::function<void()> m_fn;
@@ -104,37 +102,91 @@ namespace {
         }
     };
 
+    // Asks GD's own servers about up to 10 levels at once.
+    class BatchLoader : public CCObject, public LevelManagerDelegate {
+    public:
+        std::function<void(bool, CCArray*)> m_cb;
+
+        ~BatchLoader() override {
+            auto glm = GameLevelManager::sharedState();
+            if (glm && glm->m_levelManagerDelegate == this) glm->m_levelManagerDelegate = nullptr;
+        }
+
+        void request(std::vector<int> const& ids, std::function<void(bool, CCArray*)> cb) {
+            m_cb = std::move(cb);
+            std::vector<std::string> strs;
+            for (int id : ids) strs.push_back(std::to_string(id));
+            auto glm = GameLevelManager::sharedState();
+            glm->m_levelManagerDelegate = this;
+            auto search = GJSearchObject::create(SearchType::Type19, string::join(strs, ","));
+            auto stored = glm->getStoredOnlineLevels(search->getKey());
+            if (stored) this->loadLevelsFinished(stored, "");
+            else glm->getOnlineLevels(search);
+        }
+
+        void fire(bool ok, CCArray* levels) {
+            auto cb = std::move(m_cb);
+            m_cb = nullptr;
+            if (cb) cb(ok, levels);
+        }
+
+        void loadLevelsFinished(CCArray* levels, char const*) override { this->fire(true, levels); }
+        void loadLevelsFailed(char const*) override { this->fire(false, nullptr); }
+        void loadLevelsFinished(CCArray* levels, char const* key, int) override { this->loadLevelsFinished(levels, key); }
+        void loadLevelsFailed(char const* key, int) override { this->loadLevelsFailed(key); }
+    };
+
     struct RunState {
-        std::vector<int> todo;
-        std::map<int, int> tries;
-        size_t next = 0;
-        int inFlight = 0;      // requests on the wire or waiting to be retried
-        int finished = 0;
+        std::vector<int> todo;            // levels nobody has looked at yet
+        std::vector<int> verify;          // levels that are on GDDL: GD double-checks them
+        size_t aNext = 0;
+        int aDone = 0;
+        int stage = 0;                    // 0 download, 1 match, 2 verify with GD
+        int batchTries = 0;
+        int serial = 0;                   // guards against a late answer from an old request
+        Ref<BatchLoader> loader;
+        std::shared_ptr<sheet::Table> table;
         int alreadyKnown = 0;
+        int knownDemons = 0;
+        int confirmed = 0;
         int total = 0;
-        int demonsFound = 0;
         std::string lastDemon;
-        int failures = 0;      // levels in a row that GDDL would not answer for
-        bool stopped = false;
+        std::string note;
         std::string error;
         scan::ProgressCallback onProgress;
         scan::DoneCallback onDone;
         std::shared_ptr<bool> cancelled;
     };
 
+    bool isCancelled(std::shared_ptr<RunState> const& st) {
+        return st->cancelled && *st->cancelled;
+    }
+
     void report(std::shared_ptr<RunState> const& st) {
         if (!st->onProgress) return;
         scan::Progress p;
         p.total = st->total;
-        p.checked = st->alreadyKnown + st->finished;
-        p.sections = std::max(1, static_cast<int>((st->todo.size() + kSectionSize - 1) / kSectionSize));
-        int position = std::min(st->finished, static_cast<int>(st->todo.size()) - 1);
-        if (position < 0) position = 0;
-        p.section = std::min(p.sections, position / kSectionSize + 1);
-        p.firstInSection = st->alreadyKnown + (p.section - 1) * kSectionSize + 1;
-        p.lastInSection = std::min(st->alreadyKnown + static_cast<int>(st->todo.size()), st->alreadyKnown + p.section * kSectionSize);
-        p.demonsFound = st->demonsFound;
-        p.lastDemon = st->lastDemon;
+        p.demonsFound = st->knownDemons + st->confirmed;
+        int n = static_cast<int>(st->verify.size());
+        if (st->stage == 0) {
+            p.fraction = 0.08f;
+            p.status = "Downloading the GDDL ratings list";
+            p.section = "Step 1 of 3";
+            p.note = "One quick download, no waiting on GDDL's website";
+        } else if (st->stage == 1) {
+            p.fraction = 0.3f;
+            p.status = fmt::format("Matching your {} completed levels", st->total);
+            p.section = "Step 2 of 3";
+        } else {
+            float a = n > 0 ? static_cast<float>(st->aDone) / static_cast<float>(n) : 1.f;
+            p.fraction = 0.35f + 0.65f * a;
+            int first = std::min(n, st->aDone + 1);
+            int last = std::min(n, st->aDone + 10);
+            p.status = fmt::format("Checking demons {}-{} of {}", first, last, n);
+            p.section = "Step 3 of 3";
+            p.note = !st->note.empty() ? st->note
+                : (st->lastDemon.empty() ? std::string() : fmt::format("Latest: {}", st->lastDemon));
+        }
         st->onProgress(p);
     }
 
@@ -147,76 +199,101 @@ namespace {
         }
     }
 
-    bool isCancelled(std::shared_ptr<RunState> const& st) {
-        return st->cancelled && *st->cancelled;
+    void markNotDemon(int id) {
+        cache()[id] = Known{};
     }
 
-    void pump(std::shared_ptr<RunState> st);
+    void rememberDemon(std::shared_ptr<RunState> const& st, int id, std::string name) {
+        std::replace(name.begin(), name.end(), '|', ' ');
+        std::replace(name.begin(), name.end(), '\n', ' ');
+        if (name.empty()) name = fmt::format("Level {}", id);
+        Known k;
+        k.rating = st->table->at(id);
+        k.name = name;
+        cache()[id] = std::move(k);
+        st->confirmed++;
+        st->lastDemon = name;
+    }
 
-    void lookupOne(std::shared_ptr<RunState> st, int id) {
-        gddl::lookup(id, [st, id](gddl::Lookup result) {
-            if (isCancelled(st)) {
-                st->inFlight--;
+    // ---- step 3: ask GD about the levels that are on GDDL (10 per request), to drop platformers
+    //      and to get the proper level name
+    void stepA(std::shared_ptr<RunState> st) {
+        if (isCancelled(st)) { saveCache(); return; }
+        if (st->aNext >= st->verify.size()) {
+            finishRun(st);
+            return;
+        }
+
+        size_t first = st->aNext;
+        size_t last = std::min(st->verify.size(), first + 10);
+        std::vector<int> batch(st->verify.begin() + first, st->verify.begin() + last);
+        int serial = ++st->serial;
+
+        if (!st->loader) {
+            auto created = new BatchLoader();
+            created->autorelease();
+            st->loader = created;
+        }
+
+        auto handle = [st, batch, serial, last](bool ok, CCArray* levels) {
+            if (serial != st->serial || isCancelled(st)) return;
+            st->serial++; // this request is finished; ignore anything that arrives late
+
+            std::set<int> seen;
+            if (ok && levels) {
+                for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) seen.insert(lvl->m_levelID.value());
+            }
+            // an answer that mentions none of the levels we asked about is not trusted
+            bool usable = false;
+            for (int id : batch) {
+                if (seen.contains(id)) { usable = true; break; }
+            }
+
+            if (ok && usable) {
+                for (auto lvl : CCArrayExt<GJGameLevel*>(levels)) {
+                    int id = lvl->m_levelID.value();
+                    if (std::find(batch.begin(), batch.end(), id) == batch.end()) continue;
+                    bool demon = lvl->m_demon.value() != 0 && !lvl->isPlatformer();
+                    if (demon) rememberDemon(st, id, std::string(lvl->m_levelName));
+                    else markNotDemon(id);
+                }
+                for (int id : batch) {
+                    if (!seen.contains(id)) markNotDemon(id); // deleted levels
+                }
+                st->aDone += static_cast<int>(batch.size());
+                st->aNext = last;
+                st->batchTries = 0;
+                st->note.clear();
+                report(st);
                 saveCache();
+                RetryTimer::run(0.2f, [st]() { stepA(st); });
                 return;
             }
 
-            if (result.status == gddl::LookupStatus::Failed) {
-                int tries = ++st->tries[id];
-                if (tries < 4) {
-                    // GDDL may just be busy: wait a little longer each time, then ask again
-                    RetryTimer::run(1.5f * tries, [st, id]() {
-                        if (isCancelled(st)) {
-                            st->inFlight--;
-                            saveCache();
-                            return;
-                        }
-                        lookupOne(st, id);
-                    });
-                    return;
-                }
-                st->inFlight--;
-                st->failures++;
-                if (st->failures >= 5 && st->error.empty()) {
-                    std::string why = result.code > 0
-                        ? fmt::format("GDDL answered with error {}.", result.code)
-                        : std::string("Couldn't connect to GDDL.");
-                    st->error = fmt::format("{} Try again in a minute.", why);
-                    st->stopped = true;
-                }
-            } else {
-                st->inFlight--;
-                st->failures = 0;
-                Known k;
-                if (result.status == gddl::LookupStatus::Demon) {
-                    k.rating = result.level.rating;
-                    k.name = result.level.name;
-                    // keep the saved text on one line
-                    std::replace(k.name.begin(), k.name.end(), '|', ' ');
-                    std::replace(k.name.begin(), k.name.end(), '\n', ' ');
-                    st->demonsFound++;
-                    st->lastDemon = k.name;
-                }
-                cache()[id] = std::move(k);
-                st->finished++;
-                if (st->finished % 25 == 0) saveCache();
+            if (++st->batchTries < 3) {
+                st->note = "Waiting for Geometry Dash's servers...";
                 report(st);
+                RetryTimer::run(2.f * st->batchTries, [st]() { stepA(st); });
+                return;
             }
-            pump(st);
-        });
-    }
+            // GD wouldn't answer: they are on the GDDL list, so count them as demons
+            for (int id : batch) rememberDemon(st, id, "");
+            st->aDone += static_cast<int>(batch.size());
+            st->aNext = last;
+            st->batchTries = 0;
+            report(st);
+            saveCache();
+            RetryTimer::run(0.2f, [st]() { stepA(st); });
+        };
 
-    void pump(std::shared_ptr<RunState> st) {
-        if (isCancelled(st)) st->stopped = true;
-        while (!st->stopped && st->inFlight < kParallel && st->next < st->todo.size()) {
-            int id = st->todo[st->next++];
-            st->inFlight++;
-            lookupOne(st, id);
-        }
-        if (st->inFlight == 0 && (st->stopped || st->next >= st->todo.size())) {
-            if (!isCancelled(st)) finishRun(st);
-            else saveCache();
-        }
+        st->loader->request(batch, handle);
+
+        // if GD never answers, don't hang forever
+        RetryTimer::run(20.f, [st, serial, handle]() {
+            if (serial == st->serial && !isCancelled(st)) {
+                handle(false, nullptr);
+            }
+        });
     }
 }
 
@@ -237,7 +314,7 @@ void scan::run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr
     for (int id : ids) {
         if (known.contains(id)) {
             st->alreadyKnown++;
-            if (known[id].rating > 0.0) st->demonsFound++;
+            if (known[id].rating > 0.0) st->knownDemons++;
         } else {
             st->todo.push_back(id);
         }
@@ -246,9 +323,33 @@ void scan::run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr
     st->onDone = std::move(onDone);
     st->cancelled = std::move(cancelled);
 
-    // start from the oldest levels so the "section" counter climbs steadily
+    if (st->todo.empty()) {
+        st->stage = 2;
+        report(st);
+        finishRun(st);
+        return;
+    }
+
     report(st);
-    pump(st);
+    sheet::load([st](sheet::Result result) {
+        if (isCancelled(st)) return;
+        if (!result.table) {
+            st->error = result.error;
+            finishRun(st);
+            return;
+        }
+        st->table = result.table;
+        st->stage = 1;
+        report(st);
+        for (int id : st->todo) {
+            if (st->table->contains(id)) st->verify.push_back(id);
+            else markNotDemon(id);
+        }
+        saveCache();
+        st->stage = 2;
+        report(st);
+        RetryTimer::run(0.4f, [st]() { stepA(st); });
+    });
 }
 
 void scan::clearCache() {

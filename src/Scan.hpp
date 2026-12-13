@@ -16,14 +16,12 @@ struct Beaten {
 };
 
 struct Progress {
-    int checked = 0;      // levels checked so far (including remembered ones)
-    int total = 0;        // completed levels in your save
-    int section = 0;      // which block of levels is being checked (1-based)
-    int sections = 0;
-    int firstInSection = 0; // 1-based position of the first level of this section
-    int lastInSection = 0;
+    float fraction = 0.f;     // 0 to 1, for the progress bar
+    std::string status;       // e.g. "Checking levels 81-120 of 436"
+    std::string section;      // e.g. "Section 3 of 11"
+    std::string note;         // small extra line, e.g. the latest demon or a "please wait"
     int demonsFound = 0;
-    std::string lastDemon; // the newest demon found, for the loading screen
+    int total = 0;            // completed levels in your save
 };
 
 using ProgressCallback = std::function<void(Progress const&)>;
