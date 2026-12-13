@@ -15,6 +15,8 @@ std::string keyOf(Trail const& trail);
 bool contains(Trail const& trail);
 void add(Trail const& trail);     // newest first; the same trail replaces its older copy
 void remove(size_t index);
+// A trail you changed (a level swapped or skipped): the saved copy and "Your Trail" follow.
+void replace(Trail const& old, Trail const& updated);
 
 // "Your Trail" is kept between visits, so it doesn't change while you are climbing it.
 std::optional<Trail> loadYours();

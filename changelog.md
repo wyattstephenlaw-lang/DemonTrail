@@ -1,3 +1,7 @@
+# v1.5.1
+
+- Right-click a level on the map (or hold it down for a second, which also works on Android) to change it: **Reroll** it for a different level of the same difficulty, find one **Easier** or **Harder** (a little), or **Skip** it. The map, your saved copy and Your Trail all update. Levels you already beat and the castle at the top can't be changed
+
 # v1.5.0
 
 - The last level of every trail is now a castle on top of the mountain, with a flag on its tallest tower. It is grey and locked until you reach it, glows in the colour of its difficulty when it opens, and turns gold with red roofs when you beat it

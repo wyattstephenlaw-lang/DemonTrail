@@ -19,13 +19,14 @@ namespace {
         std::vector<int> starPick;                // star slots only: index into `pool`, or -1
         std::optional<TrailLevel> target;
         std::set<int> avoid;                      // levels this trail must not use
+        double lo = -1e9, hi = 1e9;               // only levels inside this difficulty window
         std::string title;
         builder::TrailCallback callback;
     };
 
     // The best few demons near one wanted tier. Demons people enjoyed come first, and demons
     // you have not beaten yet come before ones you already have.
-    std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip, size_t kWanted) {
+    std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip, size_t kWanted, double lo, double hi) {
         auto stats = GameStatsManager::sharedState();
 
         std::vector<std::pair<double, int>> scored;
@@ -34,6 +35,8 @@ namespace {
             for (auto const& [id, row] : table) {
                 double gap = std::abs(row.tier - want);
                 if (gap > radius || skip.contains(id)) continue;
+                double rating = levelscale::demonRating(row.tier);
+                if (rating < lo || rating > hi) continue;
                 double enjoy = row.enjoyment >= 0.0 ? std::clamp(row.enjoyment, 0.0, 10.0) : 4.0;
                 double score = gap - 0.10 * enjoy;
                 if (stats && stats->hasCompletedOnlineLevel(id)) score += 2.0;
@@ -49,7 +52,7 @@ namespace {
     }
 
     // The best liked star level near a wanted number of stars that isn't used yet.
-    int pickStar(std::vector<gdfetch::Info> const& pool, double want, std::set<int> const& used) {
+    int pickStar(std::vector<gdfetch::Info> const& pool, double want, std::set<int> const& used, double lo, double hi) {
         auto stats = GameStatsManager::sharedState();
         int best = -1;
         double bestScore = 1e9;
@@ -58,6 +61,7 @@ namespace {
             if (used.contains(g.id)) continue;
             double gap = std::abs(static_cast<double>(g.stars) - want);
             if (gap > 2.5) continue;
+            if (static_cast<double>(g.stars) < lo || static_cast<double>(g.stars) > hi) continue;
             double score = gap - 0.45 * std::log10(static_cast<double>(std::max(g.likes, 10)));
             if (stats && stats->hasCompletedOnlineLevel(g.id)) score += 2.0;
             if (score < bestScore) {
@@ -131,7 +135,7 @@ namespace {
                 continue;
             }
             double wantTier = std::max(1.0, levelscale::tierOf(st->wanted[slot]));
-            auto list = pickCandidates(*st->table, wantTier, skip, perSlot);
+            auto list = pickCandidates(*st->table, wantTier, skip, perSlot, st->lo, st->hi);
             // each slot gets its own demons, so neighbouring slots never fight over one
             for (int id : list) {
                 ask.push_back(id);
@@ -180,6 +184,12 @@ namespace {
         static std::set<int> ids;
         return ids;
     }
+    double g_pendingLo = -1e9, g_pendingHi = 1e9;
+}
+
+void builder::limitNext(double lo, double hi) {
+    g_pendingLo = lo;
+    g_pendingHi = hi;
 }
 
 void builder::avoidNext(std::vector<int> ids) {
@@ -192,6 +202,10 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
     auto st = std::make_shared<BuildState>();
     st->avoid = std::move(pendingAvoid());
     pendingAvoid().clear();
+    st->lo = g_pendingLo;
+    st->hi = g_pendingHi;
+    g_pendingLo = -1e9;
+    g_pendingHi = 1e9;
     st->target = target;
     st->title = std::move(title);
     st->callback = std::move(callback);
@@ -235,7 +249,7 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
         if (st->target) used.insert(st->target->id);
         for (size_t i = 0; i < st->wanted.size(); i++) {
             if (levelscale::isDemon(st->wanted[i])) continue;
-            int pick = pickStar(st->pool, st->wanted[i], used);
+            int pick = pickStar(st->pool, st->wanted[i], used, st->lo, st->hi);
             st->starPick[i] = pick;
             if (pick >= 0) used.insert(st->pool[static_cast<size_t>(pick)].id);
         }

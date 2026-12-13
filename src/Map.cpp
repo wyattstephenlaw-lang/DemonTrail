@@ -1,9 +1,11 @@
 #include "Draw.hpp"
+#include "Builder.hpp"
 #include "Saved.hpp"
 #include "Scenery.hpp"
 #include "Screens.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
+#include <Geode/ui/Notification.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 #include <algorithm>
@@ -37,6 +39,60 @@ namespace {
     constexpr float kCastleW = 84.f, kCastleH = 86.f;
     constexpr float kCastleLift = 36.f; // how far above the peak the middle of the castle sits
 
+
+    int g_focusNext = -1; // after a level was swapped, the map opens scrolled to it
+
+    // right-click (or hold) a level: reroll it, make it a little easier or harder, or skip it
+    class StopOptionsPopup : public Popup {
+    protected:
+        std::function<void(int)> m_choose;
+
+        bool init(std::string const& name, std::string const& detail, bool canSkip, std::function<void(int)> choose) {
+            if (!Popup::init(300.f, 190.f)) return false;
+            this->setTitle("Change this level");
+            m_choose = std::move(choose);
+
+            auto label = ui::fitLabel(name, "bigFont.fnt", 0.5f, 260.f);
+            m_mainLayer->addChildAtPosition(label, Anchor::Center, ccp(0, 40));
+            auto sub = ui::fitLabel(detail, "chatFont.fnt", 0.75f, 260.f);
+            sub->setColor({210, 210, 210});
+            m_mainLayer->addChildAtPosition(sub, Anchor::Center, ccp(0, 22));
+
+            struct Item { char const* text; int action; float x; float y; char const* sprite; };
+            Item items[4] = {
+                {"Reroll", 0, -72.f, -12.f, "GJ_button_01.png"},
+                {"Skip", 3, 72.f, -12.f, "GJ_button_06.png"},
+                {"Easier", 1, -72.f, -52.f, "GJ_button_04.png"},
+                {"Harder", 2, 72.f, -52.f, "GJ_button_04.png"},
+            };
+            for (auto const& it : items) {
+                if (it.action == 3 && !canSkip) continue;
+                auto btn = ui::textButton(it.text, 104, this, menu_selector(StopOptionsPopup::onPick), it.sprite, 0.7f, 28.f);
+                btn->setTag(it.action);
+                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(it.x, it.y));
+            }
+            return true;
+        }
+
+    public:
+        static StopOptionsPopup* create(std::string const& name, std::string const& detail, bool canSkip, std::function<void(int)> choose) {
+            auto ret = new StopOptionsPopup();
+            if (ret->init(name, detail, canSkip, std::move(choose))) {
+                ret->autorelease();
+                return ret;
+            }
+            delete ret;
+            return nullptr;
+        }
+
+        void onPick(CCObject* sender) {
+            int action = static_cast<CCNode*>(sender)->getTag();
+            auto fn = m_choose;
+            this->onClose(nullptr);
+            if (fn) fn(action);
+        }
+    };
+
     class MapLayer : public CCLayer {
     protected:
         Trail m_trail;
@@ -53,6 +109,12 @@ namespace {
         std::vector<bool> m_beaten;
         int m_current = 0;                // levels beaten in a row from the start
         bool m_unlockAll = false;         // the "unlock every level" setting
+        int m_holdIndex = -1;             // which stop is being held down
+        float m_holdTime = 0.f;
+        bool m_holdFired = false;
+        int m_suppress = -1;              // a hold opened the menu, so the tap that ends it must not open the level
+        float m_suppressClear = -1.f;
+        bool m_busyChange = false;
         CCLabelBMFont* m_sub = nullptr;
         bool m_ready = false;
         CCDrawNode* m_gold = nullptr;
@@ -637,6 +699,9 @@ namespace {
             if (!CCLayer::init()) return false;
             m_trail = std::move(trail);
             this->setKeypadEnabled(true);
+#ifdef GEODE_IS_DESKTOP
+            this->setMouseEnabled(true);
+#endif
 
             auto size = CCDirector::get()->getWinSize();
             m_W = size.width;
@@ -803,6 +868,10 @@ namespace {
             // start with the level you are on in view
             float focus = (climb ? m_stops[shownCurrent].pos.y : (m_current < n ? m_stops[m_current].pos.y : m_peak.y));
             this->scrollTo(focus);
+            if (g_focusNext >= 0) {
+                this->scrollTo(m_stops[std::min<size_t>(static_cast<size_t>(g_focusNext), m_stops.size() - 1)].pos.y);
+                g_focusNext = -1;
+            }
 
             if (before < 0) {
                 // first time: the marker drops in
@@ -1082,7 +1151,8 @@ namespace {
             if (m_ready) this->refreshProgress();
         }
 
-        void update(float) override {
+        void update(float dt) override {
+            this->pollHold(dt);
             if (m_following && m_marker) {
                 float maxScroll = std::max(0.f, m_Hc - m_H);
                 float want = std::clamp(m_marker->getPositionY() - m_H * 0.42f, 0.f, maxScroll);
@@ -1107,9 +1177,134 @@ namespace {
 #endif
         }
 
+
+        // ---------------------------------------------------------------- changing a level
+
+        void openOptions(int index) {
+            int n = static_cast<int>(m_trail.levels.size());
+            if (index < 0 || index >= n || m_busyChange) return;
+            if (index == n - 1) {
+                Notification::create("The castle is the goal of the trail, so it can't be changed.", NotificationIcon::Info)->show();
+                return;
+            }
+            if (m_beaten[index]) {
+                Notification::create("You already beat this level.", NotificationIcon::Info)->show();
+                return;
+            }
+            auto const& lvl = m_trail.levels[index];
+            Ref<MapLayer> self = this;
+            auto popup = StopOptionsPopup::create(fmt::format("{}. {}", index + 1, lvl.name),
+                fmt::format("by {}   {}", lvl.creator, ui::tierText(lvl.rating)), n > 3,
+                [self, index](int action) {
+                    if (self->getParent()) self->applyOption(index, action);
+                });
+            if (popup) popup->show();
+        }
+
+        void changeTo(Trail updated, int focus) {
+            saved::replace(m_trail, updated);
+            g_focusNext = focus;
+            screens::showMap(std::move(updated), true);
+        }
+
+        void applyOption(int index, int action) {
+            int n = static_cast<int>(m_trail.levels.size());
+            if (index < 0 || index >= n - 1) return;
+
+            if (action == 3) {
+                Trail updated = m_trail;
+                updated.levels.erase(updated.levels.begin() + index);
+                this->changeTo(std::move(updated), index);
+                return;
+            }
+
+            // how much easier or harder: about two stops' worth on the climb
+            double cur = m_trail.levels[index].rating;
+            double z = levelscale::stretch(cur);
+            double lo, hi;
+            if (action == 1) {
+                lo = levelscale::unstretch(z - 2.0);
+                hi = levelscale::unstretch(z - 0.2);
+            } else if (action == 2) {
+                lo = levelscale::unstretch(z + 0.2);
+                hi = levelscale::unstretch(z + 2.0);
+            } else {
+                lo = levelscale::unstretch(z - 0.8);
+                hi = levelscale::unstretch(z + 0.8);
+            }
+            lo = std::max(lo, levelscale::kLowest);
+            if (action == 1 && cur <= levelscale::kLowest + 0.01) {
+                Notification::create("This is already as easy as a trail goes.", NotificationIcon::Info)->show();
+                return;
+            }
+            double want = std::clamp((lo + hi) / 2.0, levelscale::kLowest, levelscale::kHighest);
+
+            std::vector<int> avoid;
+            for (auto const& l : m_trail.levels) avoid.push_back(l.id);
+            builder::avoidNext(std::move(avoid));
+            builder::limitNext(lo, hi);
+
+            m_busyChange = true;
+            Ref<LoadingCircle> circle = ui::busy(this);
+            Ref<MapLayer> self = this;
+            builder::ladder(want, want, 1, std::nullopt, m_trail.title,
+                [self, circle, index, action](bool ok, Trail result, std::string) {
+                    circle->fadeAndRemove();
+                    self->m_busyChange = false;
+                    if (!self->getParent()) return;
+                    if (!ok || result.levels.empty()) {
+                        char const* what = action == 1 ? "an easier" : (action == 2 ? "a harder" : "another");
+                        Notification::create(fmt::format("Couldn't find {} level right now. Try again.", what), NotificationIcon::Warning)->show();
+                        return;
+                    }
+                    Trail updated = self->m_trail;
+                    updated.levels[index] = result.levels.front();
+                    self->changeTo(std::move(updated), index);
+                });
+        }
+
+        // holding a stop down (or right-clicking it on a computer) opens the menu
+        void pollHold(float dt) {
+            int held = -1;
+            for (int i = 0; i < static_cast<int>(m_stops.size()); i++) {
+                if (m_stops[i].item && m_stops[i].item->isSelected()) { held = i; break; }
+            }
+            if (held >= 0) {
+                if (held != m_holdIndex) {
+                    m_holdIndex = held;
+                    m_holdTime = 0.f;
+                    m_holdFired = false;
+                }
+                m_holdTime += dt;
+                if (!m_holdFired && m_holdTime >= 0.6f && m_ready) {
+                    m_holdFired = true;
+                    m_suppress = held;
+                    this->openOptions(held);
+                }
+                m_suppressClear = -1.f;
+            } else {
+                m_holdIndex = -1;
+                if (m_suppress >= 0) {
+                    if (m_suppressClear < 0.f) m_suppressClear = 0.4f;
+                    m_suppressClear -= dt;
+                    if (m_suppressClear <= 0.f) {
+                        m_suppress = -1;
+                        m_suppressClear = -1.f;
+                    }
+                }
+            }
+        }
+
+#ifdef GEODE_IS_DESKTOP
+        void rightKeyDown() override {
+            if (m_hover >= 0 && m_ready) this->openOptions(m_hover);
+        }
+#endif
+
         void onStop(CCObject* sender) {
             int index = static_cast<CCNode*>(sender)->getTag();
             if (index < 0 || index >= static_cast<int>(m_stops.size())) return;
+            if (m_suppress == index) return; // that was the end of a hold, not a tap
             auto& s = m_stops[index];
             if (s.vis == Vis::Locked) {
                 // a little shake, and what it takes to open it

@@ -132,6 +132,28 @@ void saved::add(Trail const& trail) {
     saved::remember(trail);
 }
 
+void saved::replace(Trail const& old, Trail const& updated) {
+    auto oldKey = keyOf(old);
+    auto& list = store();
+    for (auto& t : list) {
+        if (keyOf(t) == oldKey) {
+            t = updated;
+            writeStore();
+            break;
+        }
+    }
+    auto& prog = progress();
+    auto it = prog.find(oldKey);
+    if (it != prog.end()) {
+        int value = it->second;
+        prog.erase(it);
+        prog[keyOf(updated)] = value;
+        writeProgress();
+    }
+    if (auto yours = saved::loadYours(); yours && keyOf(*yours) == oldKey) saved::storeYours(updated);
+    saved::remember(updated);
+}
+
 void saved::remove(size_t index) {
     auto& list = store();
     if (index >= list.size()) return;

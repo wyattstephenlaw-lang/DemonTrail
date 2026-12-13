@@ -19,6 +19,9 @@ using TrailCallback = std::function<void(bool ok, Trail trail, std::string error
 // Level ids the NEXT ladder() call must not use (it forgets them after that call).
 void avoidNext(std::vector<int> ids);
 
+// Only levels with a difficulty between `lo` and `hi` can be used by the NEXT ladder() call.
+void limitNext(double lo, double hi);
+
 void ladder(double from, double to, int count, std::optional<TrailLevel> target,
             std::string title, TrailCallback callback);
 
