@@ -13,6 +13,9 @@ void openFromCreate();
 // Check every level again from scratch (used by Stats > Recheck).
 void rescan();
 
+// Show a trail as a mountain map with the path winding up it (up to 12 levels).
+void showMap(Trail trail, bool replaceCurrent);
+
 // Show a finished trail as a list of real GD level cells.
 void showTrail(Trail trail, bool replaceCurrent);
 

@@ -26,6 +26,7 @@ namespace {
         CCMenu* m_retryMenu = nullptr;
         ui::Bar m_bar;
         bool m_running = false;
+        float m_stalled = 0.f;
 
         bool init() override {
             if (!CCLayer::init()) return false;
@@ -89,30 +90,45 @@ namespace {
             this->addChild(m_error);
 
             m_retryMenu = CCMenu::create();
-            m_retryMenu->setPosition({size.width / 2.f, size.height / 2.f - 90.f});
+            m_retryMenu->setPosition({size.width / 2.f, size.height / 2.f - 92.f});
             m_retryMenu->addChild(ui::textButton("Try again", 100, this, menu_selector(ScanLayer::onRetry)));
+            m_retryMenu->addChild(ui::textButton("Continue", 100, this, menu_selector(ScanLayer::onContinue), "GJ_button_04.png"));
+            m_retryMenu->alignItemsHorizontallyWithPadding(10.f);
             m_retryMenu->setVisible(false);
             this->addChild(m_retryMenu);
 
+            this->schedule(schedule_selector(ScanLayer::checkStall), 1.f);
             this->start();
             return true;
         }
 
+        // if nothing moves for a long time, say so instead of sitting there forever
+        void checkStall(float dt) {
+            if (!m_running) return;
+            m_stalled += dt;
+            if (m_stalled > 45.f) {
+                *m_cancel = true;
+                m_running = false;
+                this->fail("Nothing answered for a while. Try again, or continue with what is saved.");
+            }
+        }
+
         void start() {
+            *m_cancel = true;                       // stop any older run for good
+            m_cancel = std::make_shared<bool>(false);
+            m_stalled = 0.f;
             m_running = true;
             m_error->setVisible(false);
             m_retryMenu->setVisible(false);
             m_status->setVisible(true);
-            *m_cancel = false;
 
-            WeakRef<ScanLayer> weak = this;
+            Ref<ScanLayer> self = this;
             scan::run(
-                [weak](scan::Progress const& p) {
-                    if (auto self = weak.lock()) self->showProgress(p);
+                [self](scan::Progress const& p) {
+                    if (self->getParent()) self->showProgress(p);
                 },
-                [weak](bool ok, std::string error) {
-                    auto self = weak.lock();
-                    if (!self) return;
+                [self](bool ok, std::string error) {
+                    if (!self->getParent()) return;
                     self->m_running = false;
                     if (ok) openHub(true);
                     else self->fail(error);
@@ -122,6 +138,7 @@ namespace {
         }
 
         void showProgress(scan::Progress const& p) {
+            m_stalled = 0.f;
             ui::setBar(m_bar, p.fraction);
             m_percent->setString(fmt::format("{}%", static_cast<int>(p.fraction * 100.f)).c_str());
             m_status->setString(p.status.c_str());
@@ -151,6 +168,7 @@ namespace {
 
         void onBack(CCObject*) { this->keyBackClicked(); }
         void onRetry(CCObject*) { if (!m_running) this->start(); }
+        void onContinue(CCObject*) { *m_cancel = true; openHub(true); }
 
         void keyBackClicked() override {
             *m_cancel = true;
@@ -189,14 +207,14 @@ namespace {
             this->addChild(m_info2);
 
             // five tiles: three on top, two below
-            CCSize tile = {112.f, 106.f};
+            CCSize tile = {100.f, 96.f};
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             this->addChild(menu);
 
             struct Def { char const* name; char const* icon; SEL_MenuHandler handler; float x; float y; };
             float cx = size.width / 2.f;
-            float topY = size.height / 2.f - 14.f;
+            float topY = size.height - 88.f - tile.height / 2.f;
             float botY = topY - tile.height - 6.f;
             Def defs[5] = {
                 {"Your Trail", "icon_trail.png", menu_selector(HubLayer::onYour), cx - tile.width - 8.f, topY},
@@ -231,16 +249,17 @@ namespace {
             }
         }
 
-        void begin(std::function<void(flows::Done)> start) {
+        void begin(std::function<void(flows::Done)> start, bool asMap = false) {
             if (m_busy) return;
             m_busy = true;
             auto circle = ui::busy(this);
-            WeakRef<LoadingCircle> weakCircle = circle;
-            WeakRef<HubLayer> weakSelf = this;
-            start([weakCircle, weakSelf](flows::Outcome out) {
-                if (auto c = weakCircle.lock()) c->fadeAndRemove();
-                if (auto self = weakSelf.lock()) self->m_busy = false;
-                screens::handle(std::move(out), false);
+            Ref<LoadingCircle> keepCircle = circle;
+            Ref<HubLayer> self = this;
+            start([keepCircle, self, asMap](flows::Outcome out) {
+                keepCircle->fadeAndRemove();
+                self->m_busy = false;
+                if (asMap && out.ok) screens::showMap(std::move(out.trail), false);
+                else screens::handle(std::move(out), false);
             });
         }
 
@@ -259,7 +278,7 @@ namespace {
         void keyBackClicked() override { ui::popLayer(); }
 
         void onYour(CCObject*) {
-            this->begin([](flows::Done done) { flows::yourTrail(std::move(done)); });
+            this->begin([](flows::Done done) { flows::yourTrail(std::move(done)); }, true);
         }
         void onRandom(CCObject*) {
             this->begin([](flows::Done done) { flows::random(std::move(done)); });
@@ -267,9 +286,9 @@ namespace {
         void onCustom(CCObject*) { popups::openCustom(this); }
         void onTiers(CCObject*) { popups::openTiers(this); }
         void onStats(CCObject*) {
-            WeakRef<HubLayer> weak = this;
-            popups::openStats([weak]() {
-                if (auto self = weak.lock()) self->refresh();
+            Ref<HubLayer> self = this;
+            popups::openStats([self]() {
+                if (self->getParent()) self->refresh();
             });
         }
     };
@@ -315,11 +334,8 @@ namespace {
             ui::addFrame(this);
             ui::addBackButton(this, menu_selector(TrailListLayer::onBack));
 
-            WeakRef<TrailListLayer> weak = this;
-            m_token = deco::claim(m_trail.levels, m_pick, [weak](TrailLevel level) {
-                if (auto self = weak.lock()) {
-                    if (self->m_onPick) self->m_onPick(std::move(level), self);
-                }
+            m_token = deco::claim(m_trail.levels, m_pick, [this](TrailLevel level) {
+                if (m_onPick) m_onPick(std::move(level), this);
             });
 
             m_error = CCLabelBMFont::create("", "bigFont.fnt");
@@ -547,9 +563,9 @@ void screens::showPicker(std::vector<TrailLevel> choices, std::function<void(Tra
 
 void screens::startCustomFor(TrailLevel target, int length, bool replaceCurrent, CCNode* host) {
     auto circle = ui::busy(host);
-    WeakRef<LoadingCircle> weak = circle;
-    flows::customFor(std::move(target), length, [weak, replaceCurrent](flows::Outcome out) {
-        if (auto c = weak.lock()) c->fadeAndRemove();
+    Ref<LoadingCircle> keep = circle;
+    flows::customFor(std::move(target), length, [keep, replaceCurrent](flows::Outcome out) {
+        keep->fadeAndRemove();
         screens::handle(std::move(out), replaceCurrent);
     });
 }
