@@ -1,4 +1,5 @@
 #include "Ui.hpp"
+#include "Timer.hpp"
 #include <algorithm>
 
 using namespace geode::prelude;
@@ -26,11 +27,12 @@ CCMenuItemSpriteExtra* ui::textButton(char const* text, int width, CCObject* tar
     return CCMenuItemSpriteExtra::create(spr, target, selector);
 }
 
-CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, float fit) {
+CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, float fit, float dropFraction) {
     auto holder = CCNode::create();
     holder->setContentSize(size);
     holder->setAnchorPoint({0.5f, 0.5f});
     float shrink = fit / 0.98f;
+    float drop = size.height * dropFraction;
 
     // fit the base art inside `size`, keeping its proportions
     if (auto base = CCSprite::create("trail_button.png"_spr)) {
@@ -38,7 +40,7 @@ CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, fl
         // the art has a soft shadow around it, so fit it a touch larger than the box
         float k = fit * std::min(size.width / bs.width, size.height / bs.height);
         base->setScale(k);
-        base->setPosition({size.width / 2.f, size.height / 2.f});
+        base->setPosition({size.width / 2.f, size.height / 2.f - drop});
         holder->addChild(base);
     }
 
@@ -46,12 +48,12 @@ CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, fl
         auto is = icon->getContentSize();
         float k = (size.height * 0.66f * shrink) / is.height;
         icon->setScale(k);
-        icon->setPosition({size.width / 2.f, size.height * (0.5f + 0.07f * shrink)});
+        icon->setPosition({size.width / 2.f, size.height * (0.5f + 0.07f * shrink) - drop});
         holder->addChild(icon, 1);
     }
 
     auto text = fitLabel(label, "bigFont.fnt", 0.5f * (size.width / 84.f) * shrink, size.width * 0.80f * shrink);
-    text->setPosition({size.width / 2.f, size.height * (0.5f - 0.31f * shrink)});
+    text->setPosition({size.width / 2.f, size.height * (0.5f - 0.31f * shrink) - drop});
     holder->addChild(text, 2);
     return holder;
 }
@@ -113,12 +115,23 @@ std::string ui::tierText(double rating) {
 }
 
 void ui::pushLayer(CCLayer* layer) {
+    // never swap screens while the game is still fading between two others
+    if (typeinfo_cast<CCTransitionScene*>(CCDirector::get()->getRunningScene())) {
+        Ref<CCLayer> keep = layer;
+        timer::after(0.2f, [keep]() { ui::pushLayer(keep); });
+        return;
+    }
     auto scene = CCScene::create();
     scene->addChild(layer);
     CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
 }
 
 void ui::replaceLayer(CCLayer* layer) {
+    if (typeinfo_cast<CCTransitionScene*>(CCDirector::get()->getRunningScene())) {
+        Ref<CCLayer> keep = layer;
+        timer::after(0.2f, [keep]() { ui::replaceLayer(keep); });
+        return;
+    }
     auto scene = CCScene::create();
     scene->addChild(layer);
     CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, scene));

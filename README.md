@@ -8,17 +8,16 @@ It adds a **Trail** button to the Create menu page: bottom row, second to last, 
 
 | Button | What it does |
 | --- | --- |
-| Your Trail | A mountain map: ten demons climbing from just above your level, as stops on a path up the mountain. |
-| Custom Trail | Builds a trail of 3 to 25 levels up to any demon whose level ID you type, for example "Bloodbath Trail". |
-| Tier Trails | Builds a climb through a band of GDDL tiers (1-5, 6-10 and so on up to 36-39). |
-| Random Trail | Picks a random demon a bit above your level and builds a trail to it. |
+| Your Trail | A tall mountain map you scroll up: ten demons climbing from just above your level toward your first extreme. Each level unlocks after you beat the one before it. |
+| Custom Trail | Builds a trail of 3 to 25 levels up to any demon whose level ID you type, for example "Bloodbath Trail". Saved automatically. |
+| Saved Trails | Your saved trails and your progress in each. |
 | Stats | Your estimated level and demons per tier band. Lower / Higher / Auto, and Recheck. |
 
-Trails are shown as GD's normal level list (10 per page). Each level gets its tier and number in the trail, and a **Startpos** button that searches the level's name plus " st", for example "Bloodbath st". A progress bar shows how many levels of the trail you have beaten.
+Hover a stop on the map (PC) or tap it (Android) to see its name; click to open the level page. Trail levels also get a **Startpos** button, on the list and on the level page, that searches the level's name plus " st".
 
 ## How it works
 
-- **Ratings** come from [GDDL](https://gdladder.com) (`/api/levels`). Any demon with a GDDL rating can be a trail target.
+- **Ratings** come from the public GDDL ratings spreadsheet (the same one GDDL Integration uses). The mod never contacts gdladder.com. Any demon with a GDDL rating can be a trail target.
 - **The first time you press Trail**, the mod downloads the GDDL ratings list once (the same public spreadsheet GDDL Integration uses), matches it against every level your save says you completed, then asks Geometry Dash about the matches (ten at a time) to drop platformers. A loading screen shows each step. The answers are saved, so later it only checks new levels. If the download fails it falls back to its saved copy, then to GDDL Integration's own saved list.
 - **Your level** is the k-th hardest classic demon you have beaten (k grows as you beat more demons), so a few lucky hard demons among lots of easy ones don't inflate it. You can change it in **Stats**.
 - **Trails** split the climb from your level to the target into evenly spaced rating steps and pick a popular classic demon near each step.

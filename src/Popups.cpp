@@ -96,61 +96,6 @@ namespace {
         }
     };
 
-    // ============================================================ Tier Trails
-
-    class TierPopup : public Popup {
-    protected:
-        bool m_busy = false;
-
-        bool init() {
-            if (!Popup::init(340.f, 220.f)) return false;
-            this->setTitle("Tier Trails");
-
-            auto hint = CCLabelBMFont::create("Ten demons climbing through a tier band", "goldFont.fnt");
-            hint->setScale(0.5f);
-            m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 62));
-
-            for (int i = 0; i < skill::kBands; i++) {
-                int lo = skill::kBandLo[i];
-                int hi = skill::kBandHi[i];
-                auto text = fmt::format("Tier {}-{}", lo, hi);
-                auto btn = ui::textButton(text.c_str(), 110, this, menu_selector(TierPopup::onBand), "GJ_button_01.png", 0.7f, 28.f);
-                btn->setTag(i);
-                float x = (i % 2 == 0) ? -65.f : 65.f;
-                float y = 28.f - (i / 2) * 38.f;
-                m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(x, y));
-            }
-            return true;
-        }
-
-    public:
-        static TierPopup* create() {
-            auto ret = new TierPopup();
-            if (ret->init()) {
-                ret->autorelease();
-                return ret;
-            }
-            delete ret;
-            return nullptr;
-        }
-
-        void onBand(CCObject* sender) {
-            if (m_busy) return;
-            int index = static_cast<CCNode*>(sender)->getTag();
-            if (index < 0 || index >= skill::kBands) return;
-            m_busy = true;
-
-            Ref<LoadingCircle> circle = ui::busy(this);
-            Ref<TierPopup> self = this;
-            flows::tier(skill::kBandLo[index], skill::kBandHi[index], [circle, self](flows::Outcome out) {
-                circle->fadeAndRemove();
-                self->m_busy = false;
-                if (out.ok && self->getParent()) self->onClose(nullptr);
-                screens::handle(std::move(out), false);
-            });
-        }
-    };
-
     // ============================================================ Stats
 
     class StatsPopup : public Popup {
@@ -272,10 +217,6 @@ namespace {
 
 void popups::openCustom(CCNode*) {
     if (auto p = CustomPopup::create()) p->show();
-}
-
-void popups::openTiers(CCNode*) {
-    if (auto p = TierPopup::create()) p->show();
 }
 
 void popups::openStats(std::function<void()> onChanged) {

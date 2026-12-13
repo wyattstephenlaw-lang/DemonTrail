@@ -1,0 +1,30 @@
+#pragma once
+#include "Types.hpp"
+#include <optional>
+#include <string>
+#include <vector>
+
+// Trails you keep, how far you had got in each one, and the names of the levels in the trails
+// you have looked at (so the level page can offer a Startpos button for them).
+namespace saved {
+
+std::vector<Trail> const& all();
+
+std::string keyOf(Trail const& trail);
+
+bool contains(Trail const& trail);
+void add(Trail const& trail);     // newest first; the same trail replaces its older copy
+void remove(size_t index);
+
+// How many levels of this trail had been beaten in a row the last time its map was opened.
+// -1 = never opened.
+int lastSeen(Trail const& trail);
+void setLastSeen(Trail const& trail, int count);
+
+// Remember a trail that was just opened, so its levels get the Startpos button on their page.
+void remember(Trail const& trail);
+
+// The name of a level that belongs to a saved or recently opened trail.
+std::optional<std::string> nameFor(int levelId);
+
+}

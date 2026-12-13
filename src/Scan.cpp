@@ -1,5 +1,6 @@
 #include "Scan.hpp"
 #include "Sheet.hpp"
+#include "Timer.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <functional>
@@ -91,30 +92,6 @@ namespace {
         ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
         return ids;
     }
-
-    // Waits a moment, then runs a function.
-    class RetryTimer : public CCNode {
-    public:
-        std::function<void()> m_fn;
-        static void run(float delay, std::function<void()> fn) {
-            auto scene = CCDirector::get()->getRunningScene();
-            if (!scene) {
-                fn();
-                return;
-            }
-            auto timer = new RetryTimer();
-            timer->init();
-            timer->autorelease();
-            timer->m_fn = std::move(fn);
-            scene->addChild(timer);
-            timer->scheduleOnce(schedule_selector(RetryTimer::fire), delay);
-        }
-        void fire(float) {
-            auto fn = std::move(m_fn);
-            this->removeFromParent();
-            if (fn) fn();
-        }
-    };
 
     // Asks GD's own servers about up to 10 levels at once.
     class BatchLoader : public CCObject, public LevelManagerDelegate {
@@ -222,7 +199,7 @@ namespace {
         std::replace(name.begin(), name.end(), '\n', ' ');
         if (name.empty()) name = fmt::format("Level {}", id);
         Known k;
-        k.rating = st->table->at(id);
+        k.rating = st->table->at(id).tier;
         k.name = name;
         cache()[id] = std::move(k);
         st->confirmed++;
@@ -280,14 +257,14 @@ namespace {
                 st->note.clear();
                 report(st);
                 saveCache();
-                RetryTimer::run(0.2f, [st]() { stepA(st); });
+                timer::after(0.2f, [st]() { stepA(st); });
                 return;
             }
 
             if (++st->batchTries < 3) {
                 st->note = "Waiting for Geometry Dash's servers...";
                 report(st);
-                RetryTimer::run(2.f * st->batchTries, [st]() { stepA(st); });
+                timer::after(2.f * st->batchTries, [st]() { stepA(st); });
                 return;
             }
             // GD wouldn't answer: they are on the GDDL list, so count them as demons
@@ -297,13 +274,13 @@ namespace {
             st->batchTries = 0;
             report(st);
             saveCache();
-            RetryTimer::run(0.2f, [st]() { stepA(st); });
+            timer::after(0.2f, [st]() { stepA(st); });
         };
 
         st->loader->request(batch, handle);
 
         // if GD never answers, don't hang forever
-        RetryTimer::run(20.f, [st, serial, handle]() {
+        timer::after(20.f, [st, serial, handle]() {
             if (serial == st->serial && !isCancelled(st)) {
                 handle(false, nullptr);
             }
@@ -362,7 +339,7 @@ void scan::run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr
         saveCache();
         st->stage = 2;
         report(st);
-        RetryTimer::run(0.4f, [st]() { stepA(st); });
+        timer::after(0.4f, [st]() { stepA(st); });
     });
 }
 

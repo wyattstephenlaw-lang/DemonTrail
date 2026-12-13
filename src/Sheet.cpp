@@ -18,7 +18,7 @@ namespace {
         return Mod::get()->getSaveDir().string() + "/gddl-tiers.txt";
     }
 
-    // Our own saved copy: first line is the time it was saved, then "id|tier" lines.
+    // Our own saved copy: first line is "<time saved> v2", then "id|tier|enjoyment" lines.
     std::shared_ptr<sheet::Table> readOwn(long long& savedAt) {
         savedAt = 0;
         std::ifstream in(ownFile());
@@ -26,11 +26,19 @@ namespace {
         auto table = std::make_shared<sheet::Table>();
         std::string line;
         if (!std::getline(in, line)) return nullptr;
+        if (line.find(" v2") == std::string::npos) return nullptr; // an older format: download again
         try { savedAt = std::stoll(line); } catch (...) { return nullptr; }
         while (std::getline(in, line)) {
-            auto bar = line.find('|');
-            if (bar == std::string::npos) continue;
-            try { (*table)[std::stoi(line.substr(0, bar))] = std::stod(line.substr(bar + 1)); } catch (...) {}
+            auto a = line.find('|');
+            if (a == std::string::npos) continue;
+            auto b = line.find('|', a + 1);
+            if (b == std::string::npos) continue;
+            try {
+                sheet::Row row;
+                row.tier = std::stod(line.substr(a + 1, b - a - 1));
+                row.enjoyment = std::stod(line.substr(b + 1));
+                (*table)[std::stoi(line.substr(0, a))] = row;
+            } catch (...) {}
         }
         if (table->size() < kMinRows) return nullptr;
         return table;
@@ -39,8 +47,8 @@ namespace {
     void writeOwn(sheet::Table const& table) {
         std::ofstream out(ownFile(), std::ios::trunc);
         if (!out) return;
-        out << static_cast<long long>(std::time(nullptr)) << "\n";
-        for (auto const& [id, tier] : table) out << id << "|" << tier << "\n";
+        out << static_cast<long long>(std::time(nullptr)) << " v2\n";
+        for (auto const& [id, row] : table) out << id << "|" << row.tier << "|" << row.enjoyment << "\n";
     }
 
     // GDDL Integration keeps its own list (rounded tiers) in its save folder.
@@ -59,7 +67,11 @@ namespace {
         for (auto pair : data["list"].asArray().unwrap()) {
             int id = static_cast<int>(pair["ID"].asInt().unwrapOr(-1));
             int tier = static_cast<int>(pair["Rating"].asInt().unwrapOr(-1));
-            if (id > 0 && tier > 0) (*table)[id] = static_cast<double>(tier);
+            if (id > 0 && tier > 0) {
+                sheet::Row row;
+                row.tier = static_cast<double>(tier);
+                (*table)[id] = row;
+            }
         }
         if (table->size() < kMinRows) return nullptr;
         return table;
@@ -94,10 +106,11 @@ namespace {
     std::shared_ptr<sheet::Table> parseSheet(std::string const& text) {
         auto rows = parseCsv(text);
         if (rows.size() < 2) return nullptr;
-        size_t idCol = 0, tierCol = 5;
+        size_t idCol = 0, tierCol = 5, enjoyCol = 6;
         for (size_t i = 0; i < rows[0].size(); i++) {
             if (rows[0][i] == "ID") idCol = i;
             if (rows[0][i] == "Tier") tierCol = i;
+            if (rows[0][i] == "Enjoyment") enjoyCol = i;
         }
         auto table = std::make_shared<sheet::Table>();
         for (size_t r = 1; r < rows.size(); r++) {
@@ -106,7 +119,13 @@ namespace {
             try {
                 int id = std::stoi(row[idCol]);
                 double tier = std::stod(row[tierCol]);
-                if (id > 128 && tier > 0.0) (*table)[id] = tier;
+                if (id <= 128 || tier <= 0.0) continue;
+                sheet::Row out;
+                out.tier = tier;
+                if (row.size() > enjoyCol && !row[enjoyCol].empty()) {
+                    try { out.enjoyment = std::stod(row[enjoyCol]); } catch (...) {}
+                }
+                (*table)[id] = out;
             } catch (...) {}
         }
         if (table->size() < kMinRows) return nullptr;
@@ -125,6 +144,7 @@ void sheet::load(std::function<void(Result)> done) {
 
     web::WebRequest req;
     req.userAgent("DemonTrails/1.0 (Geode mod)");
+    req.timeout(asp::Duration::fromSecs(40)); // never wait forever
     async::spawn(
         req.get(kSheetUrl),
         [done = std::move(done), own](web::WebResponse res) {

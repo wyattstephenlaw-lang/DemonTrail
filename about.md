@@ -11,13 +11,12 @@ The first time you press Trail, the mod downloads the GDDL ratings list in one g
 
 ## The Trail menu
 
-- **Your Trail:** a mountain map. Ten demons are the stops on a winding path up the mountain, climbing from just above your level. Tap a stop to open the level or find a startpos copy. A **List** button shows the same trail as a normal level list.
-- **Custom Trail:** type the demon's **level ID** (required), choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to that demon. Any demon works, not only extremes.
-- **Tier Trails:** a climb through a band of GDDL tiers (1-5, 6-10, and so on up to 36-39).
-- **Random Trail:** a random demon a bit above your level, with a trail to get there.
+- **Your Trail:** a tall mountain map you scroll up. Ten demons are the stops on a winding path, climbing from just above your level toward your first extreme. Each level **unlocks only after you beat the one before it**. Your player icon stands on the level you are on and climbs when you beat one. Hover a stop (or tap it on Android) to see its name, click it to open the level page. A **List** button shows the same trail as a normal level list.
+- **Custom Trail:** type the demon's **level ID** (required), choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to that demon. Any demon works, not only extremes. Custom trails are saved automatically.
+- **Saved Trails:** every trail you have saved, with your progress in each. Open or delete them. Trails opened from Your Trail can be saved with the Save button.
 - **Stats:** your estimated level and how many demons you have in each tier band. You can nudge your level up or down, or press **Recheck** to scan your levels again.
 
-Trails are shown as GD's normal level list. Each level also gets its tier and place in the trail, plus a **Startpos** button that searches for that level's name followed by "st" to find startpos copies.
+Trail levels get a **Startpos** button (on the list and on the level page) that searches for the level's name followed by "st" to find startpos copies.
 
 ## Good to know
 

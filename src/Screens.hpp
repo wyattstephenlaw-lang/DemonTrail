@@ -13,20 +13,16 @@ void openFromCreate();
 // Check every level again from scratch (used by Stats > Recheck).
 void rescan();
 
-// Show a trail as a mountain map with the path winding up it (up to 12 levels).
+// Show a trail as a mountain map you scroll up. Levels open one after another.
 void showMap(Trail trail, bool replaceCurrent);
 
 // Show a finished trail as a list of real GD level cells.
 void showTrail(Trail trail, bool replaceCurrent);
 
-// Several demons matched a typed name: show them and let the player pick one.
-// `onPick` also gets the picker screen itself, so it can show a spinner on it.
-void showPicker(std::vector<TrailLevel> choices, std::function<void(TrailLevel, cocos2d::CCNode*)> onPick);
+// The trails you have saved.
+void showSaved();
 
-// Do the right thing with what a flow produced: show the trail, a picker, or the error.
+// Do the right thing with what a flow produced: show the trail map, or the error.
 void handle(flows::Outcome outcome, bool replaceCurrent);
-
-// Start a trail that ends at a specific demon, with a spinner on `host` while it builds.
-void startCustomFor(TrailLevel target, int length, bool replaceCurrent, cocos2d::CCNode* host);
 
 }

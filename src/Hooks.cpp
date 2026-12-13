@@ -1,9 +1,12 @@
 #include "Deco.hpp"
+#include "Saved.hpp"
 #include "Screens.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CreatorLayer.hpp>
 #include <Geode/modify/LevelCell.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
 #include <algorithm>
 
 using namespace geode::prelude;
@@ -59,7 +62,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
         float widest = std::max(base.width, 1.f);
         float k = std::min(1.f, 446.f / (count * widest + (count - 1) * gap));
 
-        auto spr = ui::greenButton("Trail", "icon_trail.png", base, 0.97f);
+        auto spr = ui::greenButton("Trail", "icon_trail.png", base, 0.98f, 0.023f);
         auto trail = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         trail->setID("trail-button"_spr);
 
@@ -82,7 +85,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
 
     void addCornerButton() {
         auto winSize = CCDirector::get()->getWinSize();
-        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f}, 0.97f);
+        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f}, 0.98f, 0.023f);
         auto item = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         item->setID("trail-button"_spr);
         auto menu = CCMenu::create();
@@ -106,11 +109,6 @@ class $modify(TrailCell, LevelCell) {
         ui::openLevelSearch(name + " st");
     }
 
-    void onTrailPick(CCObject*) {
-        if (!m_level) return;
-        deco::pick(m_level->m_levelID.value());
-    }
-
     void loadCustomLevelCell() {
         LevelCell::loadCustomLevelCell();
 
@@ -126,22 +124,43 @@ class $modify(TrailCell, LevelCell) {
         float x = m_button->getPositionX();
         float y = m_button->getPositionY();
 
-        auto text = deco::pickMode()
-            ? fmt::format("Tier {:.1f}", entry->level.rating)
-            : fmt::format("#{}  Tier {:.1f}", entry->index, entry->level.rating);
-        auto label = ui::fitLabel(text, "bigFont.fnt", 0.3f, 74.f);
+        // a small label and a small button, right above the View / Get It button
+        auto text = fmt::format("#{}  Tier {:.1f}", entry->index, entry->level.rating);
+        auto label = ui::fitLabel(text, "bigFont.fnt", 0.28f, 62.f);
         label->setPosition({x, y + 40.f});
         holder->addChild(label);
 
-        SEL_MenuHandler handler = deco::pickMode()
-            ? menu_selector(TrailCell::onTrailPick)
-            : menu_selector(TrailCell::onTrailStartpos);
-        auto spr = ButtonSprite::create(
-            deco::pickMode() ? "Trail" : "Startpos", 70, true, "goldFont.fnt",
-            deco::pickMode() ? "GJ_button_01.png" : "GJ_button_04.png", 24.f, 0.55f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, handler);
+        auto spr = ButtonSprite::create("Startpos", 64, true, "goldFont.fnt", "GJ_button_04.png", 24.f, 0.45f);
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCell::onTrailStartpos));
         btn->setPosition({x, y + 24.f});
         m_mainMenu->addChild(btn);
         btn->setID("trail-startpos"_spr);
+    }
+};
+
+// ---------------------------------------------------------------- the level page
+
+class $modify(TrailInfoLayer, LevelInfoLayer) {
+    void onTrailStartpos(CCObject*) {
+        if (!m_level) return;
+        auto name = saved::nameFor(m_level->m_levelID.value());
+        ui::openLevelSearch((name ? *name : std::string(m_level->m_levelName)) + " st");
+    }
+
+    bool init(GJGameLevel* level, bool challenge) {
+        if (!LevelInfoLayer::init(level, challenge)) return false;
+
+        // only levels from a trail you have opened get the button
+        if (!level || !saved::nameFor(level->m_levelID.value())) return true;
+        auto menu = this->getChildByID("left-side-menu");
+        if (!menu) return true;
+
+        auto spr = CircleButtonSprite::createWithSprite(
+            "icon_startpos.png"_spr, 1.0f, CircleBaseColor::Gray, CircleBaseSize::Medium);
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailInfoLayer::onTrailStartpos));
+        btn->setID("startpos-button"_spr);
+        menu->addChild(btn);
+        menu->updateLayout();
+        return true;
     }
 };

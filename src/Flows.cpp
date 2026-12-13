@@ -1,13 +1,13 @@
 #include "Flows.hpp"
 #include "Builder.hpp"
-#include "Gddl.hpp"
+#include "GdFetch.hpp"
 #include "Scan.hpp"
+#include "Sheet.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <memory>
-#include <random>
 
 using namespace geode::prelude;
 
@@ -15,11 +15,6 @@ namespace {
     double currentSkill() {
         auto sk = skill::compute(scan::beatenDemons());
         return skill::effective(sk);
-    }
-
-    std::string lower(std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
-        return s;
     }
 
     bool allDigits(std::string const& s) {
@@ -40,10 +35,8 @@ namespace {
         return out;
     }
 
-    int randomInt(int lo, int hi) {
-        static std::mt19937 rng{std::random_device{}()};
-        return std::uniform_int_distribution<int>(lo, hi)(rng);
-    }
+    // Where "extreme" starts on the GDDL scale, roughly
+    constexpr double kExtremeTier = 21.0;
 }
 
 int flows::savedLength() {
@@ -58,10 +51,11 @@ void flows::saveLength(int length) {
 void flows::yourTrail(Done done) {
     double s = currentSkill();
     double from = s > 0.0 ? s + 0.4 : 1.0;
-    double span = 6.3;
-    if (from + span > 39.0) from = std::max(1.0, 39.0 - span);
+    // the summit is your first extreme demon (or 7 tiers above you, if you are past that already)
+    double to = std::clamp(std::max(from + 6.0, kExtremeTier), 3.0, 39.0);
+    from = std::min(from, to - 1.0);
 
-    builder::ladder(from, from + span, 10, std::nullopt, "Your Trail",
+    builder::ladder(from, to, 10, std::nullopt, "Your Trail",
         [done = std::move(done)](bool ok, Trail trail, std::string error) {
             Outcome out;
             out.ok = ok;
@@ -83,6 +77,7 @@ void flows::customFor(TrailLevel target, int length, Done done) {
         [done = std::move(done)](bool ok, Trail trail, std::string error) {
             Outcome out;
             out.ok = ok;
+            out.custom = true;
             out.trail = std::move(trail);
             out.error = std::move(error);
             done(std::move(out));
@@ -96,48 +91,39 @@ void flows::customFromText(std::string text, int length, Done done) {
         return;
     }
     int id = std::stoi(text);
-    gddl::byId(id, [length, done = std::move(done)](bool ok, TrailLevel level, std::string error) mutable {
-        if (!ok) {
-            done(failure(error));
+
+    sheet::load([id, length, done = std::move(done)](sheet::Result result) mutable {
+        if (!result.table) {
+            done(failure(result.error));
             return;
         }
-        customFor(std::move(level), length, std::move(done));
-    });
-}
+        auto it = result.table->find(id);
+        if (it == result.table->end()) {
+            done(failure("That level isn't on the GDDL list. It has to be a rated classic demon, so check the ID."));
+            return;
+        }
+        double tier = it->second.tier;
 
-void flows::tier(int lo, int hi, Done done) {
-    std::string title = lo == hi ? fmt::format("Tier {} Trail", lo) : fmt::format("Tier {}-{} Trail", lo, hi);
-    builder::ladder(static_cast<double>(lo), static_cast<double>(hi), 10, std::nullopt, std::move(title),
-        [done = std::move(done)](bool ok, Trail trail, std::string error) {
-            Outcome out;
-            out.ok = ok;
-            out.trail = std::move(trail);
-            out.error = std::move(error);
-            done(std::move(out));
+        gdfetch::run({id}, [id, tier, length, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
+            if (!ok) {
+                done(failure("Geometry Dash's servers didn't answer. Try again in a moment."));
+                return;
+            }
+            auto found = info.find(id);
+            if (found == info.end()) {
+                done(failure("Geometry Dash couldn't find that level. Is the ID right?"));
+                return;
+            }
+            if (found->second.platformer) {
+                done(failure("That's a platformer demon. Trails only use classic demons."));
+                return;
+            }
+            TrailLevel target;
+            target.id = id;
+            target.name = found->second.name.empty() ? fmt::format("Level {}", id) : found->second.name;
+            target.creator = found->second.creator.empty() ? std::string("-") : found->second.creator;
+            target.rating = tier;
+            customFor(std::move(target), length, std::move(done));
         });
-}
-
-void flows::random(Done done) {
-    double s = currentSkill();
-    int lo = std::clamp(static_cast<int>(std::lround(s)) + 2, 5, 38);
-
-    gddl::Query q;
-    q.minRating = lo;
-    q.maxRating = std::min(39, lo + 12);
-    q.length = randomInt(0, 1) == 0 ? 3 : 4;
-    q.sort = "random";
-    q.limit = 5;
-    q.page = 0;
-    gddl::search(q, [done = std::move(done)](bool ok, std::vector<TrailLevel> levels, std::string error) mutable {
-        if (!ok) {
-            done(failure(error));
-            return;
-        }
-        if (levels.empty()) {
-            done(failure("GDDL didn't give a random demon. Try again."));
-            return;
-        }
-        auto pick = levels[randomInt(0, static_cast<int>(levels.size()) - 1)];
-        customFor(std::move(pick), savedLength(), std::move(done));
     });
 }

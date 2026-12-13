@@ -1,0 +1,156 @@
+#include "Saved.hpp"
+#include <Geode/Geode.hpp>
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+using namespace geode::prelude;
+
+namespace {
+    constexpr size_t kMaxSaved = 40;
+
+    std::string clean(std::string s) {
+        for (auto& c : s) {
+            if (c == '|' || c == '\n' || c == '\r') c = ' ';
+        }
+        return s;
+    }
+
+    std::string savedFile() { return Mod::get()->getSaveDir().string() + "/saved-trails.txt"; }
+    std::string progressFile() { return Mod::get()->getSaveDir().string() + "/trail-progress.txt"; }
+
+    std::vector<Trail>& store() {
+        static std::vector<Trail> s_trails;
+        static bool s_loaded = false;
+        if (!s_loaded) {
+            s_loaded = true;
+            std::ifstream in(savedFile());
+            std::string line;
+            while (std::getline(in, line)) {
+                if (line.size() > 2 && line[0] == 'T' && line[1] == '|') {
+                    Trail t;
+                    t.title = line.substr(2);
+                    s_trails.push_back(std::move(t));
+                } else if (line.size() > 2 && line[0] == 'L' && line[1] == '|' && !s_trails.empty()) {
+                    // L|id|rating|name|creator
+                    std::vector<std::string> parts;
+                    std::stringstream ss(line.substr(2));
+                    std::string part;
+                    while (std::getline(ss, part, '|')) parts.push_back(part);
+                    if (parts.size() < 3) continue;
+                    try {
+                        TrailLevel l;
+                        l.id = std::stoi(parts[0]);
+                        l.rating = std::stod(parts[1]);
+                        l.name = parts[2];
+                        l.creator = parts.size() > 3 ? parts[3] : std::string("-");
+                        s_trails.back().levels.push_back(std::move(l));
+                    } catch (...) {}
+                }
+            }
+            s_trails.erase(std::remove_if(s_trails.begin(), s_trails.end(),
+                [](Trail const& t) { return t.levels.empty(); }), s_trails.end());
+        }
+        return s_trails;
+    }
+
+    void writeStore() {
+        std::ofstream out(savedFile(), std::ios::trunc);
+        if (!out) return;
+        for (auto const& t : store()) {
+            out << "T|" << clean(t.title) << "\n";
+            for (auto const& l : t.levels) {
+                out << "L|" << l.id << "|" << l.rating << "|" << clean(l.name) << "|" << clean(l.creator) << "\n";
+            }
+        }
+    }
+
+    std::map<std::string, int>& progress() {
+        static std::map<std::string, int> s_progress;
+        static bool s_loaded = false;
+        if (!s_loaded) {
+            s_loaded = true;
+            std::ifstream in(progressFile());
+            std::string line;
+            while (std::getline(in, line)) {
+                auto bar = line.rfind('|');
+                if (bar == std::string::npos) continue;
+                try { s_progress[line.substr(0, bar)] = std::stoi(line.substr(bar + 1)); } catch (...) {}
+            }
+        }
+        return s_progress;
+    }
+
+    void writeProgress() {
+        std::ofstream out(progressFile(), std::ios::trunc);
+        if (!out) return;
+        for (auto const& [key, count] : progress()) out << key << "|" << count << "\n";
+    }
+
+    std::map<int, std::string>& recent() {
+        static std::map<int, std::string> s_recent;
+        return s_recent;
+    }
+}
+
+std::vector<Trail> const& saved::all() { return store(); }
+
+std::string saved::keyOf(Trail const& trail) {
+    int last = trail.levels.empty() ? 0 : trail.levels.back().id;
+    return fmt::format("{}#{}#{}", clean(trail.title), last, trail.levels.size());
+}
+
+bool saved::contains(Trail const& trail) {
+    auto key = keyOf(trail);
+    for (auto const& t : store()) {
+        if (keyOf(t) == key) return true;
+    }
+    return false;
+}
+
+void saved::add(Trail const& trail) {
+    if (trail.levels.empty()) return;
+    auto& list = store();
+    auto key = keyOf(trail);
+    list.erase(std::remove_if(list.begin(), list.end(), [&](Trail const& t) { return keyOf(t) == key; }), list.end());
+    list.insert(list.begin(), trail);
+    if (list.size() > kMaxSaved) list.resize(kMaxSaved);
+    writeStore();
+    saved::remember(trail);
+}
+
+void saved::remove(size_t index) {
+    auto& list = store();
+    if (index >= list.size()) return;
+    progress().erase(keyOf(list[index]));
+    list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
+    writeStore();
+    writeProgress();
+}
+
+int saved::lastSeen(Trail const& trail) {
+    auto& map = progress();
+    auto it = map.find(keyOf(trail));
+    return it == map.end() ? -1 : it->second;
+}
+
+void saved::setLastSeen(Trail const& trail, int count) {
+    progress()[keyOf(trail)] = count;
+    writeProgress();
+}
+
+void saved::remember(Trail const& trail) {
+    for (auto const& l : trail.levels) recent()[l.id] = l.name;
+}
+
+std::optional<std::string> saved::nameFor(int levelId) {
+    auto it = recent().find(levelId);
+    if (it != recent().end()) return it->second;
+    for (auto const& t : store()) {
+        for (auto const& l : t.levels) {
+            if (l.id == levelId) return l.name;
+        }
+    }
+    return std::nullopt;
+}

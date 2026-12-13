@@ -1,9 +1,9 @@
 #include "Builder.hpp"
-#include "Gddl.hpp"
+#include "GdFetch.hpp"
+#include "Sheet.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <cmath>
-#include <map>
 #include <memory>
 #include <set>
 
@@ -11,53 +11,63 @@ using namespace geode::prelude;
 
 namespace {
     struct BuildState {
-        int remaining = 0;
-        bool failed = false;
-        std::string error;
-        std::map<int, std::vector<TrailLevel>> byTier;
+        std::shared_ptr<sheet::Table> table;
         std::vector<double> wanted;
+        std::vector<std::vector<int>> candidates; // best first, one list per slot
         std::optional<TrailLevel> target;
         std::string title;
         builder::TrailCallback callback;
     };
 
-    int tierOf(double rating) {
-        int t = static_cast<int>(std::lround(rating));
-        return std::clamp(t, 1, 39);
+    // The best few levels near one wanted tier. Levels people enjoyed come first, and levels
+    // you have not beaten yet come before ones you already have.
+    std::vector<int> pickCandidates(sheet::Table const& table, double want, std::set<int> const& skip) {
+        auto stats = GameStatsManager::sharedState();
+        constexpr size_t kWanted = 6;
+
+        std::vector<std::pair<double, int>> scored;
+        for (double radius : {0.7, 1.6, 3.5}) {
+            scored.clear();
+            for (auto const& [id, row] : table) {
+                double gap = std::abs(row.tier - want);
+                if (gap > radius || skip.contains(id)) continue;
+                double enjoy = row.enjoyment >= 0.0 ? std::clamp(row.enjoyment, 0.0, 10.0) : 4.0;
+                double score = gap - 0.10 * enjoy;
+                if (stats && stats->hasCompletedOnlineLevel(id)) score += 2.0;
+                scored.push_back({score, id});
+            }
+            if (scored.size() >= kWanted) break;
+        }
+        size_t keep = std::min(kWanted, scored.size());
+        std::partial_sort(scored.begin(), scored.begin() + static_cast<std::ptrdiff_t>(keep), scored.end());
+        std::vector<int> out;
+        for (size_t i = 0; i < keep; i++) out.push_back(scored[i].second);
+        return out;
     }
 
-    void assemble(std::shared_ptr<BuildState> st) {
-        auto stats = GameStatsManager::sharedState();
+    void assemble(std::shared_ptr<BuildState> st, gdfetch::Result const& info) {
         std::set<int> used;
         if (st->target) used.insert(st->target->id);
 
         Trail trail;
         trail.title = st->title;
 
-        for (double want : st->wanted) {
-            // look at the wanted tier and its neighbours, so a thin tier still gives something
-            std::vector<TrailLevel const*> pool;
-            int centre = tierOf(want);
-            for (int t = centre - 1; t <= centre + 1; t++) {
-                auto it = st->byTier.find(t);
-                if (it == st->byTier.end()) continue;
-                for (auto const& lvl : it->second) pool.push_back(&lvl);
-            }
-
-            // prefer unbeaten demons, but fall back to beaten ones if that is all there is
-            TrailLevel const* best = nullptr;
-            for (int pass = 0; pass < 2 && !best; pass++) {
-                for (auto const* lvl : pool) {
-                    if (used.contains(lvl->id)) continue;
-                    if (pass == 0 && stats->hasCompletedOnlineLevel(lvl->id)) continue;
-                    if (!best || std::abs(lvl->rating - want) < std::abs(best->rating - want)) {
-                        best = lvl;
-                    }
-                }
-            }
-            if (best) {
-                used.insert(best->id);
-                trail.levels.push_back(*best);
+        for (size_t slot = 0; slot < st->wanted.size(); slot++) {
+            for (int id : st->candidates[slot]) {
+                if (used.contains(id)) continue;
+                auto it = info.find(id);
+                if (it == info.end()) continue;
+                auto const& g = it->second;
+                // classic demons only, and no 2-player levels
+                if (!g.demon || g.platformer || g.twoPlayer) continue;
+                TrailLevel lvl;
+                lvl.id = id;
+                lvl.name = g.name.empty() ? fmt::format("Level {}", id) : g.name;
+                lvl.creator = g.creator.empty() ? std::string("-") : g.creator;
+                lvl.rating = st->table->at(id).tier;
+                used.insert(id);
+                trail.levels.push_back(std::move(lvl));
+                break;
             }
         }
 
@@ -66,8 +76,8 @@ namespace {
         });
         if (st->target) trail.levels.push_back(*st->target);
 
-        if (trail.levels.empty()) {
-            st->callback(false, {}, "Couldn't find any demons for this trail.");
+        if (trail.levels.empty() || (trail.levels.size() < 2 && st->wanted.size() > 1)) {
+            st->callback(false, {}, "Couldn't find enough demons for this trail. Try again.");
             return;
         }
         st->callback(true, std::move(trail), "");
@@ -97,41 +107,32 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
         st->wanted.push_back(t);
     }
 
-    std::set<int> tiers;
-    for (double w : st->wanted) tiers.insert(tierOf(w));
-
-    if (tiers.empty()) {
-        assemble(st);
-        return;
-    }
-
-    // Long and XL levels are the classic ones. This leaves platformer demons out.
-    constexpr int kLengths[2] = {3, 4};
-    st->remaining = static_cast<int>(tiers.size()) * 2;
-    for (int tier : tiers) {
-        for (int length : kLengths) {
-            gddl::Query q;
-            q.minRating = tier;
-            q.maxRating = tier;
-            q.length = length;
-            q.sort = "popularity";
-            q.dir = "desc";
-            q.limit = 25;
-            gddl::search(q, [st, tier](bool ok, std::vector<TrailLevel> levels, std::string error) {
-                if (!ok && !st->failed) {
-                    st->failed = true;
-                    st->error = error;
-                }
-                if (ok) {
-                    auto& pool = st->byTier[tier];
-                    pool.insert(pool.end(), levels.begin(), levels.end());
-                }
-                st->remaining--;
-                if (st->remaining == 0) {
-                    if (st->failed) st->callback(false, {}, st->error);
-                    else assemble(st);
-                }
-            });
+    sheet::load([st](sheet::Result result) {
+        if (!result.table) {
+            st->callback(false, {}, result.error);
+            return;
         }
-    }
+        st->table = result.table;
+
+        std::set<int> skip;
+        if (st->target) skip.insert(st->target->id);
+        std::vector<int> ask;
+        for (double want : st->wanted) {
+            auto list = pickCandidates(*st->table, want, skip);
+            for (int id : list) ask.push_back(id);
+            st->candidates.push_back(std::move(list));
+        }
+        if (ask.empty()) {
+            st->callback(false, {}, "Couldn't find any demons for this trail.");
+            return;
+        }
+
+        gdfetch::run(std::move(ask), [st](bool ok, gdfetch::Result info) {
+            if (!ok) {
+                st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
+                return;
+            }
+            assemble(st, info);
+        });
+    });
 }

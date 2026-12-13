@@ -1,11 +1,13 @@
 #include "Screens.hpp"
 #include "Deco.hpp"
 #include "Popups.hpp"
+#include "Saved.hpp"
 #include "Scan.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <map>
+#include <Geode/ui/Popup.hpp>
 
 using namespace geode::prelude;
 
@@ -26,6 +28,7 @@ namespace {
         CCMenu* m_retryMenu = nullptr;
         ui::Bar m_bar;
         bool m_running = false;
+        bool m_started = false;
         float m_stalled = 0.f;
 
         bool init() override {
@@ -98,8 +101,16 @@ namespace {
             this->addChild(m_retryMenu);
 
             this->schedule(schedule_selector(ScanLayer::checkStall), 1.f);
-            this->start();
             return true;
+        }
+
+        // start only once the screen is really showing, so progress can be drawn from the first moment
+        void onEnter() override {
+            CCLayer::onEnter();
+            if (!m_started) {
+                m_started = true;
+                this->start();
+            }
         }
 
         // if nothing moves for a long time, say so instead of sitting there forever
@@ -206,29 +217,36 @@ namespace {
             m_info2->setPosition({size.width / 2.f, size.height - 76.f});
             this->addChild(m_info2);
 
-            // five tiles: three on top, two below
-            CCSize tile = {100.f, 96.f};
+            // four tiles in a row
+            CCSize tile = {96.f, 92.f};
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             this->addChild(menu);
 
-            struct Def { char const* name; char const* icon; SEL_MenuHandler handler; float x; float y; };
-            float cx = size.width / 2.f;
-            float topY = size.height - 88.f - tile.height / 2.f;
-            float botY = topY - tile.height - 6.f;
-            Def defs[5] = {
-                {"Your Trail", "icon_trail.png", menu_selector(HubLayer::onYour), cx - tile.width - 8.f, topY},
-                {"Custom Trail", "icon_custom.png", menu_selector(HubLayer::onCustom), cx, topY},
-                {"Tier Trails", "icon_tier.png", menu_selector(HubLayer::onTiers), cx + tile.width + 8.f, topY},
-                {"Random Trail", "icon_random.png", menu_selector(HubLayer::onRandom), cx - tile.width / 2.f - 4.f, botY},
-                {"Stats", "icon_stats.png", menu_selector(HubLayer::onStats), cx + tile.width / 2.f + 4.f, botY},
+            struct Def { char const* name; char const* icon; SEL_MenuHandler handler; };
+            Def defs[4] = {
+                {"Your Trail", "icon_trail.png", menu_selector(HubLayer::onYour)},
+                {"Custom Trail", "icon_custom.png", menu_selector(HubLayer::onCustom)},
+                {"Saved Trails", "icon_saved.png", menu_selector(HubLayer::onSaved)},
+                {"Stats", "icon_stats.png", menu_selector(HubLayer::onStats)},
             };
-            for (auto const& d : defs) {
-                auto node = ui::greenButton(d.name, d.icon, tile);
-                auto item = CCMenuItemSpriteExtra::create(node, this, d.handler);
-                item->setPosition({d.x, d.y});
+            float gap = 8.f;
+            float total = 4.f * tile.width + 3.f * gap;
+            float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
+            float y = size.height / 2.f - 14.f;
+            for (int i = 0; i < 4; i++) {
+                auto node = ui::greenButton(defs[i].name, defs[i].icon, tile);
+                auto item = CCMenuItemSpriteExtra::create(node, this, defs[i].handler);
+                item->setPosition({x0 + i * (tile.width + gap), y});
                 menu->addChild(item);
             }
+
+            auto version = CCLabelBMFont::create(
+                fmt::format("Demon Trails v{}", Mod::get()->getVersion().toVString()).c_str(), "chatFont.fnt");
+            version->setScale(0.55f);
+            version->setOpacity(150);
+            version->setPosition({size.width / 2.f, 10.f});
+            this->addChild(version);
 
             this->refresh();
             return true;
@@ -280,11 +298,8 @@ namespace {
         void onYour(CCObject*) {
             this->begin([](flows::Done done) { flows::yourTrail(std::move(done)); }, true);
         }
-        void onRandom(CCObject*) {
-            this->begin([](flows::Done done) { flows::random(std::move(done)); });
-        }
         void onCustom(CCObject*) { popups::openCustom(this); }
-        void onTiers(CCObject*) { popups::openTiers(this); }
+        void onSaved(CCObject*) { screens::showSaved(); }
         void onStats(CCObject*) {
             Ref<HubLayer> self = this;
             popups::openStats([self]() {
@@ -305,8 +320,6 @@ namespace {
     class TrailListLayer : public CCLayer, public LevelManagerDelegate {
     protected:
         Trail m_trail;
-        bool m_pick = false;
-        std::function<void(TrailLevel, CCNode*)> m_onPick;
         int m_token = 0;
         int m_page = 0;
         bool m_cancelled = false;
@@ -323,20 +336,17 @@ namespace {
             return std::max(1, (static_cast<int>(m_trail.levels.size()) + 9) / 10);
         }
 
-        bool init(Trail trail, bool pick, std::function<void(TrailLevel, CCNode*)> onPick) {
+        bool init(Trail trail) {
             if (!CCLayer::init()) return false;
             m_trail = std::move(trail);
-            m_pick = pick;
-            m_onPick = std::move(onPick);
             this->setKeypadEnabled(true);
 
             auto size = CCDirector::get()->getWinSize();
             ui::addFrame(this);
             ui::addBackButton(this, menu_selector(TrailListLayer::onBack));
 
-            m_token = deco::claim(m_trail.levels, m_pick, [this](TrailLevel level) {
-                if (m_onPick) m_onPick(std::move(level), this);
-            });
+            m_token = deco::claim(m_trail.levels);
+            saved::remember(m_trail);
 
             m_error = CCLabelBMFont::create("", "bigFont.fnt");
             m_error->setScale(0.5f);
@@ -364,15 +374,13 @@ namespace {
             m_pageLabel->setPosition({size.width - 50.f, 28.f});
             this->addChild(m_pageLabel, 3);
 
-            if (!m_pick) {
-                m_bar = ui::makeBar(220.f, {120, 255, 0});
-                m_bar.node->setPosition({size.width / 2.f - 110.f, 22.f});
-                this->addChild(m_bar.node, 3);
-                m_barLabel = CCLabelBMFont::create("", "bigFont.fnt");
-                m_barLabel->setScale(0.35f);
-                m_barLabel->setPosition({size.width / 2.f, 22.f + m_bar.node->getContentSize().height / 2.f});
-                this->addChild(m_barLabel, 4);
-            }
+            m_bar = ui::makeBar(220.f, {120, 255, 0});
+            m_bar.node->setPosition({size.width / 2.f - 110.f, 22.f});
+            this->addChild(m_bar.node, 3);
+            m_barLabel = CCLabelBMFont::create("", "bigFont.fnt");
+            m_barLabel->setScale(0.35f);
+            m_barLabel->setPosition({size.width / 2.f, 22.f + m_bar.node->getContentSize().height / 2.f});
+            this->addChild(m_barLabel, 4);
 
             m_list = GJListLayer::create(
                 CustomListView::create(CCArray::create(), BoomListType::Level, 220.f, 358.f),
@@ -387,7 +395,7 @@ namespace {
         }
 
         void refreshBar() {
-            if (m_pick || !m_barLabel) return;
+            if (!m_barLabel) return;
             int beaten = 0;
             auto gsm = GameStatsManager::sharedState();
             for (auto const& lvl : m_trail.levels) {
@@ -443,9 +451,9 @@ namespace {
         }
 
     public:
-        static TrailListLayer* create(Trail trail, bool pick, std::function<void(TrailLevel, CCNode*)> onPick) {
+        static TrailListLayer* create(Trail trail) {
             auto ret = new TrailListLayer();
-            if (ret->init(std::move(trail), pick, std::move(onPick))) {
+            if (ret->init(std::move(trail))) {
                 ret->autorelease();
                 return ret;
             }
@@ -527,6 +535,180 @@ namespace {
             this->loadLevelsFailed(key);
         }
     };
+
+    // ================================================================ saved trails
+
+    class SavedLayer : public CCLayer {
+    protected:
+        int m_page = 0;
+        CCNode* m_rows = nullptr;
+        CCMenuItemSpriteExtra* m_left = nullptr;
+        CCMenuItemSpriteExtra* m_right = nullptr;
+        CCLabelBMFont* m_pageLabel = nullptr;
+        static constexpr int kPerPage = 4;
+
+        static int beatenIn(Trail const& t) {
+            auto gsm = GameStatsManager::sharedState();
+            int n = 0;
+            for (auto const& l : t.levels) {
+                if (gsm && gsm->hasCompletedOnlineLevel(l.id)) n++;
+            }
+            return n;
+        }
+
+        int pageCount() const {
+            int n = static_cast<int>(saved::all().size());
+            return std::max(1, (n + kPerPage - 1) / kPerPage);
+        }
+
+        bool init() override {
+            if (!CCLayer::init()) return false;
+            this->setKeypadEnabled(true);
+            auto size = CCDirector::get()->getWinSize();
+            ui::addFrame(this);
+            ui::addBackButton(this, menu_selector(SavedLayer::onBack));
+
+            auto list = GJListLayer::create(
+                CustomListView::create(CCArray::create(), BoomListType::Level, 220.f, 358.f),
+                "Saved Trails", {194, 114, 62, 255}, 358.f, 220.f, 0);
+            list->setZOrder(1);
+            list->setPosition(size / 2.f - list->getContentSize() / 2.f);
+            this->addChild(list);
+
+            auto arrows = CCMenu::create();
+            arrows->setPosition({0.f, 0.f});
+            arrows->setZOrder(3);
+            m_left = CCMenuItemSpriteExtra::create(
+                CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"), this, menu_selector(SavedLayer::onLeft));
+            m_left->setPosition({24.f, size.height / 2.f});
+            arrows->addChild(m_left);
+            auto rightSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+            rightSpr->setFlipX(true);
+            m_right = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(SavedLayer::onRight));
+            m_right->setPosition({size.width - 24.f, size.height / 2.f});
+            arrows->addChild(m_right);
+            this->addChild(arrows);
+
+            m_pageLabel = CCLabelBMFont::create("", "goldFont.fnt");
+            m_pageLabel->setScale(0.5f);
+            m_pageLabel->setPosition({size.width - 50.f, 28.f});
+            this->addChild(m_pageLabel, 3);
+
+            this->rebuild();
+            return true;
+        }
+
+        void rebuild() {
+            if (m_rows) m_rows->removeFromParent();
+            m_rows = CCNode::create();
+            m_rows->setZOrder(2);
+            this->addChild(m_rows);
+
+            auto size = CCDirector::get()->getWinSize();
+            auto const& all = saved::all();
+            int total = static_cast<int>(all.size());
+            m_page = std::clamp(m_page, 0, this->pageCount() - 1);
+            m_left->setVisible(m_page > 0);
+            m_right->setVisible(m_page < this->pageCount() - 1);
+            m_pageLabel->setString(this->pageCount() > 1 ? fmt::format("Page {}/{}", m_page + 1, this->pageCount()).c_str() : "");
+
+            if (total == 0) {
+                auto msg = CCLabelBMFont::create("No saved trails yet.\nCustom trails are saved here\nautomatically.", "bigFont.fnt");
+                msg->setScale(0.45f);
+                msg->setAlignment(kCCTextAlignmentCenter);
+                msg->setPosition({size.width / 2.f, size.height / 2.f - 6.f});
+                m_rows->addChild(msg);
+                return;
+            }
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            m_rows->addChild(menu, 2);
+
+            float cx = size.width / 2.f;
+            float top = size.height / 2.f + 62.f;
+            for (int r = 0; r < kPerPage; r++) {
+                int index = m_page * kPerPage + r;
+                if (index >= total) break;
+                auto const& t = all[index];
+                float y = top - r * 41.f;
+
+                auto back = CCScale9Sprite::create("square02b_001.png");
+                back->setContentSize({324.f, 37.f});
+                back->setColor({0, 0, 0});
+                back->setOpacity(index % 2 == 0 ? 75 : 55);
+                back->setPosition({cx, y});
+                m_rows->addChild(back, 1);
+
+                auto name = ui::fitLabel(t.title, "bigFont.fnt", 0.5f, 178.f);
+                name->setAnchorPoint({0.f, 0.5f});
+                name->setPosition({cx - 152.f, y + 7.f});
+                m_rows->addChild(name, 2);
+
+                auto info = CCLabelBMFont::create(
+                    fmt::format("{} / {} beaten   Tier {:.1f} to {:.1f}", beatenIn(t), t.levels.size(),
+                        t.levels.front().rating, t.levels.back().rating).c_str(), "chatFont.fnt");
+                info->setScale(0.7f);
+                info->setAnchorPoint({0.f, 0.5f});
+                info->setColor({215, 215, 215});
+                info->setPosition({cx - 152.f, y - 9.f});
+                m_rows->addChild(info, 2);
+
+                auto open = ui::textButton("Open", 50, this, menu_selector(SavedLayer::onOpen), "GJ_button_01.png", 0.6f, 26.f);
+                open->setTag(index);
+                open->setPosition({cx + 98.f, y});
+                menu->addChild(open);
+
+                auto trash = CCSprite::createWithSpriteFrameName("GJ_deleteBtn_001.png");
+                trash->setScale(0.7f);
+                auto del = CCMenuItemSpriteExtra::create(trash, this, menu_selector(SavedLayer::onDelete));
+                del->setTag(index);
+                del->setPosition({cx + 142.f, y});
+                menu->addChild(del);
+            }
+        }
+
+    public:
+        static SavedLayer* create() {
+            auto ret = new SavedLayer();
+            if (ret->init()) {
+                ret->autorelease();
+                return ret;
+            }
+            delete ret;
+            return nullptr;
+        }
+
+        void onEnter() override {
+            CCLayer::onEnter();
+            this->rebuild(); // progress may have changed while you were away
+        }
+
+        void onOpen(CCObject* sender) {
+            int index = static_cast<CCNode*>(sender)->getTag();
+            auto const& all = saved::all();
+            if (index < 0 || index >= static_cast<int>(all.size())) return;
+            screens::showMap(all[index], false);
+        }
+
+        void onDelete(CCObject* sender) {
+            int index = static_cast<CCNode*>(sender)->getTag();
+            auto const& all = saved::all();
+            if (index < 0 || index >= static_cast<int>(all.size())) return;
+            Ref<SavedLayer> self = this;
+            createQuickPopup("Delete trail", fmt::format("Delete <cy>{}</c>?", all[index].title), "No", "Delete",
+                [self, index](FLAlertLayer*, bool yes) {
+                    if (!yes) return;
+                    saved::remove(static_cast<size_t>(index));
+                    if (self->getParent()) self->rebuild();
+                });
+        }
+
+        void onLeft(CCObject*) { if (m_page > 0) { m_page--; this->rebuild(); } }
+        void onRight(CCObject*) { if (m_page < this->pageCount() - 1) { m_page++; this->rebuild(); } }
+        void onBack(CCObject*) { this->keyBackClicked(); }
+        void keyBackClicked() override { ui::popLayer(); }
+    };
 }
 
 // ==================================================================== public
@@ -547,41 +729,22 @@ void screens::rescan() {
 }
 
 void screens::showTrail(Trail trail, bool replaceCurrent) {
-    auto layer = TrailListLayer::create(std::move(trail), false, nullptr);
+    auto layer = TrailListLayer::create(std::move(trail));
     if (!layer) return;
     if (replaceCurrent) ui::replaceLayer(layer);
     else ui::pushLayer(layer);
 }
 
-void screens::showPicker(std::vector<TrailLevel> choices, std::function<void(TrailLevel, CCNode*)> onPick) {
-    Trail pickTrail;
-    pickTrail.title = "Pick a demon";
-    pickTrail.levels = std::move(choices);
-    auto layer = TrailListLayer::create(std::move(pickTrail), true, std::move(onPick));
-    if (layer) ui::pushLayer(layer);
-}
-
-void screens::startCustomFor(TrailLevel target, int length, bool replaceCurrent, CCNode* host) {
-    auto circle = ui::busy(host);
-    Ref<LoadingCircle> keep = circle;
-    flows::customFor(std::move(target), length, [keep, replaceCurrent](flows::Outcome out) {
-        keep->fadeAndRemove();
-        screens::handle(std::move(out), replaceCurrent);
-    });
-}
-
 void screens::handle(flows::Outcome out, bool replaceCurrent) {
-    if (out.ok) {
-        screens::showTrail(std::move(out.trail), replaceCurrent);
-        return;
-    }
-    if (out.choices.empty()) {
+    if (!out.ok) {
         ui::showError(out.error.empty() ? "Something went wrong." : out.error);
         return;
     }
-    int length = flows::savedLength();
-    screens::showPicker(std::move(out.choices), [length](TrailLevel level, CCNode* host) {
-        // the trail replaces the picker, so going back lands on the menu
-        screens::startCustomFor(std::move(level), length, true, host);
-    });
+    if (out.custom) saved::add(out.trail); // custom trails are kept for you automatically
+    screens::showMap(std::move(out.trail), replaceCurrent);
+}
+
+void screens::showSaved() {
+    auto layer = SavedLayer::create();
+    if (layer) ui::pushLayer(layer);
 }
