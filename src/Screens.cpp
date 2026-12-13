@@ -1210,7 +1210,9 @@ namespace {
             m_top = top;
             m_rx = rx;
             m_rightW = rightW;
-            m_aim = level > 0.0 ? level + 1.5 : levelscale::kLowest;
+            auto feel = Mod::get()->getSettingValue<std::string>("recommendation-difficulty");
+            double extra = feel == "Gentle" ? 0.8 : (feel == "Tough" ? 3.0 : 1.5);
+            m_aim = level > 0.0 ? level + extra : levelscale::kLowest;
             m_aim = std::clamp(m_aim, levelscale::kLowest, levelscale::kHighest);
             m_beatenIds.clear();
             for (auto const& b : beaten) if (b.id > 0) m_beatenIds.push_back(b.id);

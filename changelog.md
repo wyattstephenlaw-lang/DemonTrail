@@ -1,3 +1,13 @@
+# v1.6.0
+
+- **Settings!** Open Level Trails in Geode's mod list and press the gear:
+  - **Map theme:** Mountain, Volcano, Desert, Night (stars and a moon), Ocean (a sea under the island) or Candy
+  - **Unlock every level**, **Moving scenery**, **Celebration effects**, **Sound effects**, **Numbers on levels**, **Flag on the castle**
+  - **Progress path colour:** Gold, Green, Cyan, Pink or White
+  - **Hold a level to change it**, and **How much easier or harder** the Easier and Harder buttons go
+  - **Levels in Your Trail** (10 to 40) and **Where Your Trail starts** (a rank below you, at your level, or from the bottom)
+  - **Recommended level difficulty** for the Rank screen (Gentle, Normal or Tough)
+
 # v1.5.1
 
 - Right-click a level on the map (or hold it down for a second, which also works on Android) to change it: **Reroll** it for a different level of the same difficulty, find one **Easier** or **Harder** (a little), or **Skip** it. The map, your saved copy and Your Trail all update. Levels you already beat and the castle at the top can't be changed

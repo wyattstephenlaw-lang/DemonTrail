@@ -79,13 +79,16 @@ inline void fanFill(cocos2d::CCDrawNode* node, cocos2d::CCPoint center, Pts cons
     for (size_t i = 0; i + 1 < ring.size(); i++) poly(node, {center, ring[i], ring[i + 1]}, color);
 }
 
+// the tree colours (the trail map's theme sets them): the three layers of leaves, and the trunk
+inline cocos2d::ccColor4F g_pineA = col(32, 128, 64), g_pineB = col(48, 158, 76), g_pineC = col(78, 188, 92), g_trunk = col(96, 64, 40);
+
 inline void pine(cocos2d::CCDrawNode* node, float x, float y, float s, bool outline) {
-    poly(node, {ccp(x - 1.3f * s, y), ccp(x + 1.3f * s, y), ccp(x + 1.3f * s, y + 5.f * s), ccp(x - 1.3f * s, y + 5.f * s)}, col(96, 64, 40));
+    poly(node, {ccp(x - 1.3f * s, y), ccp(x + 1.3f * s, y), ccp(x + 1.3f * s, y + 5.f * s), ccp(x - 1.3f * s, y + 5.f * s)}, g_trunk);
     struct Layer { float half, base, height; cocos2d::ccColor4F color; };
     Layer const layers[] = {
-        {9.f, 3.f, 12.f, col(32, 128, 64)},
-        {7.2f, 9.f, 12.f, col(48, 158, 76)},
-        {5.2f, 15.f, 11.f, col(78, 188, 92)},
+        {9.f, 3.f, 12.f, g_pineA},
+        {7.2f, 9.f, 12.f, g_pineB},
+        {5.2f, 15.f, 11.f, g_pineC},
     };
     for (auto const& t : layers) {
         Pts tri = {ccp(x - t.half * s, y + t.base * s), ccp(x + t.half * s, y + t.base * s), ccp(x, y + (t.base + t.height) * s)};

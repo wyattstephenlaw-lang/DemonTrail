@@ -1,9 +1,28 @@
 #pragma once
 #include <Geode/Geode.hpp>
+#include <string>
 
 // The sky, clouds and floating island that the trail map and the main trail page share.
 // All of it is flat cartoon art with bold outlines, drawn from polygons.
 namespace scenery {
+
+// The colours of one look for the trail map (Mountain, Volcano, Desert, Night, Ocean, Candy).
+struct Theme {
+    cocos2d::ccColor3B sky[5];                      // from the horizon up
+    cocos2d::ccColor3B sunCore, sunRim, sunGlow;
+    bool moon = false, stars = false, sea = false;
+    cocos2d::ccColor3B litA, litB, litC, shA, shB, shC; // the mountain: lit and shaded side, low to high
+    cocos2d::ccColor3B snowLit, snowShade;
+    cocos2d::ccColor3B grass, grassHi, lipLit, lipShade, lipHi;
+    cocos2d::ccColor3B islandLit, islandShade, soilLit, soilShade;
+    cocos2d::ccColor3B pineA, pineB, pineC, trunk;
+    cocos2d::ccColor3B cloudWhite, cloudShade, cloudHaze;
+    cocos2d::ccColor3B sparkle;                     // the floating lights
+};
+
+// Picks the theme by name (anything unknown is Mountain) and sets the tree colours to match.
+void applyTheme(std::string const& name);
+Theme const& theme();
 
 // A daytime sky from y = 0 up to `height`: pale near the bottom, deeper blue higher up.
 void sky(cocos2d::CCNode* parent, float width, float height, int z);

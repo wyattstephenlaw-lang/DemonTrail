@@ -5,11 +5,91 @@ using namespace geode::prelude;
 using namespace draw;
 
 namespace {
+    scenery::Theme g_theme;
+    bool g_themeSet = false;
+
+    ccColor3B C(int r, int g, int b) {
+        return ccColor3B{static_cast<GLubyte>(r), static_cast<GLubyte>(g), static_cast<GLubyte>(b)};
+    }
+
+    scenery::Theme makeTheme(std::string const& name) {
+        scenery::Theme t;
+        // Mountain (the default)
+        t.sky[0] = C(206, 236, 252); t.sky[1] = C(158, 214, 247); t.sky[2] = C(104, 176, 240); t.sky[3] = C(76, 138, 226); t.sky[4] = C(84, 108, 208);
+        t.sunCore = C(255, 246, 176); t.sunRim = C(255, 232, 130); t.sunGlow = C(255, 244, 190);
+        t.litA = C(96, 126, 196); t.litB = C(120, 150, 214); t.litC = C(158, 184, 232);
+        t.shA = C(56, 70, 136); t.shB = C(72, 90, 156); t.shC = C(106, 124, 192);
+        t.snowLit = C(252, 253, 255); t.snowShade = C(196, 214, 246);
+        t.grass = C(106, 200, 76); t.grassHi = C(138, 218, 96); t.lipLit = C(92, 184, 66); t.lipShade = C(78, 164, 58); t.lipHi = C(120, 208, 84);
+        t.islandLit = C(144, 130, 152); t.islandShade = C(92, 84, 114); t.soilLit = C(160, 114, 74); t.soilShade = C(118, 82, 54);
+        t.pineA = C(32, 128, 64); t.pineB = C(48, 158, 76); t.pineC = C(78, 188, 92); t.trunk = C(96, 64, 40);
+        t.cloudWhite = C(255, 255, 255); t.cloudShade = C(206, 224, 246); t.cloudHaze = C(196, 224, 248);
+        t.sparkle = C(255, 240, 150);
+
+        if (name == "Volcano") {
+            t.sky[0] = C(255, 170, 90); t.sky[1] = C(214, 96, 60); t.sky[2] = C(120, 44, 52); t.sky[3] = C(62, 28, 48); t.sky[4] = C(36, 20, 40);
+            t.sunCore = C(255, 150, 70); t.sunRim = C(255, 110, 50); t.sunGlow = C(255, 100, 50);
+            t.litA = C(110, 70, 70); t.litB = C(140, 86, 80); t.litC = C(178, 104, 84);
+            t.shA = C(54, 34, 44); t.shB = C(70, 42, 52); t.shC = C(96, 56, 60);
+            t.snowLit = C(255, 176, 60); t.snowShade = C(214, 92, 30);
+            t.grass = C(86, 72, 66); t.grassHi = C(110, 92, 80); t.lipLit = C(74, 60, 56); t.lipShade = C(60, 48, 48); t.lipHi = C(96, 80, 70);
+            t.islandLit = C(118, 86, 90); t.islandShade = C(70, 52, 66); t.soilLit = C(120, 80, 60); t.soilShade = C(84, 56, 46);
+            t.pineA = C(46, 38, 40); t.pineB = C(66, 52, 50); t.pineC = C(92, 70, 62); t.trunk = C(60, 40, 34);
+            t.cloudWhite = C(130, 104, 112); t.cloudShade = C(92, 72, 88); t.cloudHaze = C(170, 110, 100);
+            t.sparkle = C(255, 150, 60);
+        } else if (name == "Desert") {
+            t.sky[0] = C(255, 240, 200); t.sky[1] = C(255, 222, 150); t.sky[2] = C(250, 190, 110); t.sky[3] = C(236, 150, 90); t.sky[4] = C(210, 120, 90);
+            t.sunCore = C(255, 240, 170); t.sunRim = C(255, 214, 100); t.sunGlow = C(255, 230, 150);
+            t.litA = C(214, 160, 104); t.litB = C(232, 180, 116); t.litC = C(246, 204, 140);
+            t.shA = C(150, 98, 70); t.shB = C(174, 116, 80); t.shC = C(204, 146, 100);
+            t.snowLit = C(255, 240, 200); t.snowShade = C(230, 196, 150);
+            t.grass = C(234, 200, 128); t.grassHi = C(246, 218, 150); t.lipLit = C(214, 176, 108); t.lipShade = C(190, 150, 92); t.lipHi = C(236, 200, 130);
+            t.islandLit = C(190, 134, 96); t.islandShade = C(140, 96, 76); t.soilLit = C(176, 120, 80); t.soilShade = C(134, 90, 62);
+            t.pineA = C(50, 120, 70); t.pineB = C(72, 150, 86); t.pineC = C(100, 176, 104); t.trunk = C(150, 110, 70);
+            t.cloudWhite = C(255, 246, 230); t.cloudShade = C(240, 214, 186); t.cloudHaze = C(250, 220, 190);
+            t.sparkle = C(255, 220, 120);
+        } else if (name == "Night") {
+            t.sky[0] = C(60, 70, 140); t.sky[1] = C(36, 44, 108); t.sky[2] = C(24, 28, 80); t.sky[3] = C(14, 16, 56); t.sky[4] = C(8, 8, 34);
+            t.sunCore = C(236, 240, 255); t.sunRim = C(214, 224, 248); t.sunGlow = C(170, 190, 255);
+            t.moon = true; t.stars = true;
+            t.litA = C(60, 76, 140); t.litB = C(78, 96, 164); t.litC = C(120, 140, 200);
+            t.shA = C(28, 36, 84); t.shB = C(36, 46, 100); t.shC = C(58, 70, 130);
+            t.snowLit = C(214, 228, 255); t.snowShade = C(150, 170, 220);
+            t.grass = C(48, 110, 96); t.grassHi = C(66, 136, 112); t.lipLit = C(40, 96, 84); t.lipShade = C(32, 80, 74); t.lipHi = C(56, 120, 100);
+            t.islandLit = C(70, 76, 128); t.islandShade = C(40, 44, 86); t.soilLit = C(84, 66, 86); t.soilShade = C(56, 44, 66);
+            t.pineA = C(20, 70, 70); t.pineB = C(30, 90, 86); t.pineC = C(44, 112, 104); t.trunk = C(60, 44, 52);
+            t.cloudWhite = C(96, 108, 178); t.cloudShade = C(64, 72, 136); t.cloudHaze = C(52, 62, 124);
+            t.sparkle = C(190, 230, 255);
+        } else if (name == "Ocean") {
+            t.sky[0] = C(214, 246, 252); t.sky[1] = C(150, 226, 244); t.sky[2] = C(96, 200, 236); t.sky[3] = C(60, 164, 226); t.sky[4] = C(40, 126, 206);
+            t.sea = true;
+            t.litA = C(70, 150, 170); t.litB = C(96, 180, 192); t.litC = C(150, 214, 214);
+            t.shA = C(36, 90, 124); t.shB = C(48, 110, 144); t.shC = C(76, 146, 170);
+            t.snowLit = C(250, 255, 255); t.snowShade = C(190, 230, 240);
+            t.grass = C(240, 222, 160); t.grassHi = C(250, 236, 182); t.lipLit = C(222, 200, 136); t.lipShade = C(196, 176, 116); t.lipHi = C(244, 228, 168);
+            t.islandLit = C(120, 150, 164); t.islandShade = C(70, 100, 126); t.soilLit = C(176, 150, 110); t.soilShade = C(130, 110, 84);
+            t.pineA = C(30, 140, 100); t.pineB = C(44, 170, 116); t.pineC = C(80, 200, 130); t.trunk = C(150, 110, 70);
+            t.sparkle = C(200, 255, 250);
+        } else if (name == "Candy") {
+            t.sky[0] = C(255, 226, 240); t.sky[1] = C(250, 190, 226); t.sky[2] = C(226, 160, 236); t.sky[3] = C(180, 130, 236); t.sky[4] = C(140, 120, 230);
+            t.sunCore = C(255, 236, 246); t.sunRim = C(255, 210, 236); t.sunGlow = C(255, 190, 230);
+            t.litA = C(240, 170, 206); t.litB = C(250, 190, 220); t.litC = C(255, 214, 236);
+            t.shA = C(176, 110, 170); t.shB = C(196, 128, 190); t.shC = C(220, 156, 210);
+            t.snowLit = C(255, 250, 250); t.snowShade = C(255, 214, 232);
+            t.grass = C(150, 230, 190); t.grassHi = C(176, 246, 208); t.lipLit = C(124, 214, 170); t.lipShade = C(104, 190, 150); t.lipHi = C(170, 240, 200);
+            t.islandLit = C(214, 150, 190); t.islandShade = C(160, 106, 150); t.soilLit = C(150, 96, 80); t.soilShade = C(116, 72, 60);
+            t.pineA = C(230, 110, 170); t.pineB = C(246, 140, 190); t.pineC = C(255, 176, 214); t.trunk = C(150, 100, 100);
+            t.cloudWhite = C(255, 240, 250); t.cloudShade = C(244, 206, 236); t.cloudHaze = C(236, 200, 244);
+            t.sparkle = C(255, 210, 240);
+        }
+        return t;
+    }
+
     ccColor3B skyAt(float t) {
+        auto const& th = g_theme;
         struct Stop { float at; ccColor3B c; };
-        static Stop const stops[] = {
-            {0.00f, {206, 236, 252}}, {0.22f, {158, 214, 247}}, {0.55f, {104, 176, 240}},
-            {0.82f, {76, 138, 226}}, {1.00f, {84, 108, 208}},
+        Stop const stops[] = {
+            {0.00f, th.sky[0]}, {0.22f, th.sky[1]}, {0.55f, th.sky[2]}, {0.82f, th.sky[3]}, {1.00f, th.sky[4]},
         };
         t = std::clamp(t, 0.f, 1.f);
         for (size_t i = 1; i < std::size(stops); i++) {
@@ -26,17 +106,31 @@ namespace {
     }
 }
 
+void scenery::applyTheme(std::string const& name) {
+    g_theme = makeTheme(name);
+    g_themeSet = true;
+    draw::g_pineA = col3(g_theme.pineA);
+    draw::g_pineB = col3(g_theme.pineB);
+    draw::g_pineC = col3(g_theme.pineC);
+    draw::g_trunk = col3(g_theme.trunk);
+}
+
+scenery::Theme const& scenery::theme() {
+    if (!g_themeSet) scenery::applyTheme("Mountain");
+    return g_theme;
+}
+
 ccColor3B scenery::rockColor(float f, bool lit) {
+    auto const& t = scenery::theme();
     f = std::clamp(f, 0.f, 1.f);
     if (lit) {
-        return f < 0.55f ? mixC({96, 126, 196}, {120, 150, 214}, f / 0.55f)
-                         : mixC({120, 150, 214}, {158, 184, 232}, (f - 0.55f) / 0.45f);
+        return f < 0.55f ? mixC(t.litA, t.litB, f / 0.55f) : mixC(t.litB, t.litC, (f - 0.55f) / 0.45f);
     }
-    return f < 0.55f ? mixC({56, 70, 136}, {72, 90, 156}, f / 0.55f)
-                     : mixC({72, 90, 156}, {106, 124, 192}, (f - 0.55f) / 0.45f);
+    return f < 0.55f ? mixC(t.shA, t.shB, f / 0.55f) : mixC(t.shB, t.shC, (f - 0.55f) / 0.45f);
 }
 
 void scenery::sky(CCNode* parent, float width, float height, int z) {
+    scenery::theme();
     int bands = 5;
     for (int i = 0; i < bands; i++) {
         float t0 = static_cast<float>(i) / static_cast<float>(bands);
@@ -53,7 +147,7 @@ void scenery::sun(CCNode* parent, CCPoint at, float scale, int z) {
     if (auto glow = CCSprite::create("fx_glow.png"_spr)) {
         glow->setPosition(at);
         glow->setScale(3.4f * scale);
-        glow->setColor({255, 244, 190});
+        glow->setColor(scenery::theme().sunGlow);
         glow->setOpacity(120);
         glow->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
         parent->addChild(glow, z);
@@ -62,16 +156,25 @@ void scenery::sun(CCNode* parent, CCPoint at, float scale, int z) {
             CCEaseSineInOut::create(CCScaleTo::create(3.f, 3.1f * scale)), nullptr)));
     }
     auto disk = CCDrawNode::create();
-    disc(disk, at, 21.f * scale, col(255, 232, 130), 32);
-    disc(disk, at, 17.f * scale, col(255, 246, 176), 32);
-    disc(disk, {at.x - 5.f * scale, at.y + 5.f * scale}, 6.f * scale, col(255, 252, 226, 200), 16);
+    auto const& th = scenery::theme();
+    disc(disk, at, 21.f * scale, col3(th.sunRim), 32);
+    disc(disk, at, 17.f * scale, col3(th.sunCore), 32);
+    if (th.moon) {
+        // craters
+        disc(disk, {at.x - 6.f * scale, at.y + 4.f * scale}, 4.f * scale, col(190, 200, 232, 200), 14);
+        disc(disk, {at.x + 6.f * scale, at.y - 5.f * scale}, 3.f * scale, col(190, 200, 232, 200), 12);
+        disc(disk, {at.x + 4.f * scale, at.y + 8.f * scale}, 2.f * scale, col(190, 200, 232, 200), 10);
+    } else {
+        disc(disk, {at.x - 5.f * scale, at.y + 5.f * scale}, 6.f * scale, col(255, 252, 226, 200), 16);
+    }
     parent->addChild(disk, z + 1);
 }
 
 CCNode* scenery::cloud(float scale, float haze) {
     auto node = CCDrawNode::create();
-    auto white = mixC({255, 255, 255}, {196, 224, 248}, haze);
-    auto shade = mixC({206, 224, 246}, {168, 202, 240}, haze);
+    auto const& th = scenery::theme();
+    auto white = mixC(th.cloudWhite, th.cloudHaze, haze);
+    auto shade = mixC(th.cloudShade, mixC(th.cloudShade, th.cloudHaze, 0.5f), haze);
     struct Puff { float x, y, r; };
     static Puff const puffs[] = {
         {-36.f, -2.f, 14.f}, {-16.f, 7.f, 20.f}, {8.f, 11.f, 24.f}, {34.f, 4.f, 18.f}, {52.f, -3.f, 12.f},
@@ -103,9 +206,10 @@ CCNode* scenery::islet(float scale, int seed, bool bob) {
     }
     for (int i = 0; i < N; i++) {
         bool lit = i < N / 2;
-        auto c = lit ? col(138, 126, 150) : col(92, 84, 112);
+        auto const& th = scenery::theme();
+        auto c = lit ? col3(th.islandLit, -0.03f) : col3(th.islandShade);
         poly(art, {top[i], top[i + 1], low[i + 1]}, c);
-        poly(art, {top[i], low[i + 1], low[i]}, (i % 2) ? col3({138, 126, 150}, -0.05f) : c);
+        poly(art, {top[i], low[i + 1], low[i]}, (i % 2) ? col3(scenery::theme().islandLit, -0.08f) : c);
     }
     strokeLine(art, low, 1.2f * std::max(0.7f, scale), col(0, 0, 0), true);
     // soil, then grass
@@ -114,9 +218,9 @@ CCNode* scenery::islet(float scale, int seed, bool bob) {
         float u = -1.f + 2.f * static_cast<float>(i) / static_cast<float>(N);
         soil.push_back(ccp(u * rx, arcY(0.f, ry, u) - 4.f * scale * std::sqrt(std::max(0.f, 1.f - u * u))));
     }
-    for (int i = 0; i < N; i++) poly(art, {top[i], top[i + 1], soil[i + 1], soil[i]}, i < N / 2 ? col(150, 108, 72) : col(112, 78, 52));
-    blob(art, {0.f, 0.f}, rx, ry, col(110, 200, 78), 26);
-    blob(art, {0.f, 1.5f * scale}, rx * 0.8f, ry * 0.6f, col(140, 218, 96), 22);
+    for (int i = 0; i < N; i++) poly(art, {top[i], top[i + 1], soil[i + 1], soil[i]}, i < N / 2 ? col3(scenery::theme().soilLit) : col3(scenery::theme().soilShade));
+    blob(art, {0.f, 0.f}, rx, ry, col3(scenery::theme().grass), 26);
+    blob(art, {0.f, 1.5f * scale}, rx * 0.8f, ry * 0.6f, col3(scenery::theme().grassHi), 22);
     Pts rim;
     for (int i = 0; i < 26; i++) {
         float a = 6.2831853f * static_cast<float>(i) / 26.f;
@@ -149,8 +253,8 @@ void scenery::sidePeak(CCDrawNode* node, CCPoint apex, float halfBase, float bas
     float sy = apex.y - h * snow;
     float sl = apex.x - halfBase * (1.f - (sy - baseY) / h);
     float sr = apex.x + halfBase * (1.f - (sy - baseY) / h);
-    poly(node, {ccp(sl, sy), apex, ccp(apex.x, sy - h * 0.05f)}, col(250, 252, 255));
-    poly(node, {ccp(apex.x, sy - h * 0.05f), apex, ccp(sr, sy)}, col(196, 212, 244));
+    poly(node, {ccp(sl, sy), apex, ccp(apex.x, sy - h * 0.05f)}, col3(scenery::theme().snowLit));
+    poly(node, {ccp(apex.x, sy - h * 0.05f), apex, ccp(sr, sy)}, col3(scenery::theme().snowShade));
     strokeLoop(node, {l, apex, r}, 1.4f, col(0, 0, 0));
 }
 
@@ -192,7 +296,7 @@ scenery::Island scenery::island(CCNode* parent, float cx, float baseY, float rx,
     for (int i = 0; i < N; i++) {
         bool lit = i < N / 2;
         float shade = (i % 2 == 0) ? 0.f : -0.05f;
-        auto rock = lit ? ccColor3B{144, 130, 152} : ccColor3B{92, 84, 114};
+        auto rock = lit ? scenery::theme().islandLit : scenery::theme().islandShade;
         poly(art, {arc[i], arc[i + 1], bottom[i + 1]}, col3(rock, shade));
         poly(art, {arc[i], bottom[i + 1], bottom[i]}, col3(rock, shade + 0.05f));
         if (i % 2 == 1) {
@@ -208,13 +312,13 @@ scenery::Island scenery::island(CCNode* parent, float cx, float baseY, float rx,
     // the soil band
     for (int i = 0; i < N; i++) {
         bool lit = i < N / 2;
-        poly(art, {arc[i], arc[i + 1], soilLow[i + 1], soilLow[i]}, lit ? col(160, 114, 74) : col(118, 82, 54));
+        poly(art, {arc[i], arc[i + 1], soilLow[i + 1], soilLow[i]}, lit ? col3(scenery::theme().soilLit) : col3(scenery::theme().soilShade));
     }
     strokeLine(art, soilLow, 0.7f, col(60, 36, 20, 150), false);
 
     // the grass top
-    blob(art, {cx, baseY}, rx, ry, col(106, 200, 76), 40);
-    blob(art, {cx, baseY + ry * 0.12f}, rx * 0.86f, ry * 0.72f, col(138, 218, 96), 36);
+    blob(art, {cx, baseY}, rx, ry, col3(scenery::theme().grass), 40);
+    blob(art, {cx, baseY + ry * 0.12f}, rx * 0.86f, ry * 0.72f, col3(scenery::theme().grassHi), 36);
     Pts rim;
     for (int i = 0; i < 40; i++) {
         float a = 6.2831853f * static_cast<float>(i) / 40.f;
@@ -239,12 +343,12 @@ scenery::Island scenery::island(CCNode* parent, float cx, float baseY, float rx,
         lipTop.push_back(ccp(cx + u * rx, baseY + bump * (1.f - u * u)));
     }
     for (int i = 0; i < N; i++) {
-        poly(lip, {lipTop[i], lipTop[i + 1], arc[i + 1], arc[i]}, (i < N / 2) ? col(92, 184, 66) : col(78, 164, 58));
+        poly(lip, {lipTop[i], lipTop[i + 1], arc[i + 1], arc[i]}, (i < N / 2) ? col3(scenery::theme().lipLit) : col3(scenery::theme().lipShade));
     }
     // a lighter strip along the top of the lip
     Pts lipHi;
     for (int i = 0; i <= N; i++) lipHi.push_back(ccp(lipTop[i].x, lipTop[i].y - 4.f * std::sqrt(std::max(0.f, 1.f - us[i] * us[i]))));
-    for (int i = 0; i < N; i++) poly(lip, {lipTop[i], lipTop[i + 1], lipHi[i + 1], lipHi[i]}, col(120, 208, 84));
+    for (int i = 0; i < N; i++) poly(lip, {lipTop[i], lipTop[i + 1], lipHi[i + 1], lipHi[i]}, col3(scenery::theme().lipHi));
     strokeLine(lip, lipTop, 1.5f, col(0, 0, 0), true);
     strokeLine(lip, arc, 1.8f, col(0, 0, 0), true);
     return out;

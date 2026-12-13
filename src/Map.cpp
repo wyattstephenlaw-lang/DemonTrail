@@ -127,6 +127,24 @@ namespace {
         int m_selected = -1;
         bool m_following = false;
 
+        // ---------------------------------------------------------------- settings
+
+        static bool flag(char const* key) { return Mod::get()->getSettingValue<bool>(key); }
+
+        // the colour of the light that shows how far you have climbed
+        static void progressColors(ccColor4F& light, ccColor4F& shade, ccColor3B& spark) {
+            auto name = Mod::get()->getSettingValue<std::string>("progress-color");
+            if (name == "Green") { light = col(120, 235, 90); shade = col(40, 140, 40); spark = {200, 255, 170}; }
+            else if (name == "Cyan") { light = col(90, 225, 255); shade = col(30, 120, 190); spark = {200, 245, 255}; }
+            else if (name == "Pink") { light = col(255, 130, 200); shade = col(190, 60, 140); spark = {255, 210, 235}; }
+            else if (name == "White") { light = col(255, 255, 255); shade = col(170, 180, 200); spark = {255, 255, 255}; }
+            else { light = col(255, 216, 72); shade = col(206, 142, 24); spark = {255, 236, 150}; }
+        }
+
+        void chime() {
+            if (flag("sounds")) FMODAudioEngine::sharedEngine()->playEffect("achievement_01.ogg");
+        }
+
         // ---------------------------------------------------------------- small helpers
 
         static float edgeX(std::vector<CCPoint> const& edge, float y) {
@@ -152,6 +170,7 @@ namespace {
         }
 
         void burst(CCPoint at, int count, ccColor3B color, float reach) {
+            if (!flag("celebration-effects")) return;
             for (int i = 0; i < count; i++) {
                 auto spr = fx("fx_sparkle.png"_spr, at, 0.18f + CCRANDOM_0_1() * 0.28f, color, 255, 40);
                 if (!spr) return;
@@ -195,6 +214,50 @@ namespace {
             float W = m_W, Hc = m_Hc;
             scenery::sky(m_world, W, Hc, -30);
             scenery::sun(m_world, ccp(W * 0.8f, Hc - 78.f), 1.f, -29);
+            auto const& th = scenery::theme();
+
+            // night: stars all over the sky
+            if (th.stars) {
+                int stars = static_cast<int>(Hc / 6.f);
+                for (int i = 0; i < stars; i++) {
+                    auto star = CCSprite::create("fx_glow.png"_spr);
+                    if (!star) break;
+                    star->setPosition({W * noise(i, 301), m_baseY + 20.f + (Hc - m_baseY - 20.f) * noise(i, 302)});
+                    star->setScale(0.05f + 0.09f * noise(i, 303));
+                    star->setColor({220, 232, 255});
+                    star->setOpacity(210);
+                    star->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
+                    m_world->addChild(star, -28);
+                    if (flag("ambient-effects")) {
+                        float t = 0.8f + noise(i, 304) * 1.4f;
+                        star->runAction(CCRepeatForever::create(CCSequence::create(
+                            CCDelayTime::create(noise(i, 305) * 2.f), CCFadeTo::create(t, 60), CCFadeTo::create(t, 220), nullptr)));
+                    }
+                }
+            }
+
+            // ocean: the island floats above the sea
+            if (th.sea) {
+                float seaTop = std::max(30.f, m_baseY - 165.f);
+                auto sea = CCLayerGradient::create(ccc4(36, 150, 214, 255), ccc4(8, 56, 132, 255));
+                sea->setContentSize({W, seaTop});
+                sea->setPosition({0.f, 0.f});
+                m_world->addChild(sea, -27);
+                auto waves = CCDrawNode::create();
+                for (int row = 0; row < 3; row++) {
+                    float y = seaTop - 6.f - 11.f * static_cast<float>(row);
+                    for (float x = -20.f; x < W + 40.f; x += 46.f) {
+                        float off = (row % 2) * 23.f + 8.f * noise(static_cast<int>(x), row);
+                        strokeLine(waves, {ccp(x + off, y), ccp(x + off + 10.f, y + 3.f), ccp(x + off + 22.f, y)}, 0.9f, col(220, 246, 255, 150), false);
+                    }
+                }
+                m_world->addChild(waves, -26);
+                if (flag("ambient-effects")) {
+                    waves->runAction(CCRepeatForever::create(CCSequence::create(
+                        CCEaseSineInOut::create(CCMoveBy::create(2.4f, ccp(14.f, 0.f))),
+                        CCEaseSineInOut::create(CCMoveBy::create(2.4f, ccp(-14.f, 0.f))), nullptr)));
+                }
+            }
 
             // far away: little islands floating about (behind the mountain, so they stay small and out of the way)
             int count = 3 + static_cast<int>(Hc / 420.f);
@@ -294,7 +357,7 @@ namespace {
             }
             for (size_t i = 1; i < snow.size(); i++) {
                 bool shadowSide = snow[i].x > m_peak.x;
-                tri(m_peak, snow[i - 1], snow[i], shadowSide ? col(196, 214, 246) : col(252, 253, 255));
+                tri(m_peak, snow[i - 1], snow[i], shadowSide ? col3(scenery::theme().snowShade) : col3(scenery::theme().snowLit));
             }
             strokeLine(art, snow, 1.0f, col(30, 44, 110, 220), false);
             // the outline once more over the snow, so the top edge stays bold
@@ -374,7 +437,7 @@ namespace {
                 spr->setScaleX(bs[i] * 1.5f * scale);
                 spr->setScaleY(bs[i] * 0.95f * scale);
                 spr->setPosition({bx[i] * scale, by[i] * scale});
-                spr->setColor({255, 255, 255});
+                spr->setColor(scenery::theme().cloudWhite);
                 spr->setOpacity(opacity);
                 spr->setBlendFunc({GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA});
                 cloud->addChild(spr);
@@ -387,28 +450,30 @@ namespace {
             float W = m_W, Hc = m_Hc, cx = W / 2.f;
             float skyBottom = m_baseY + 60.f;
 
+            bool amb = flag("ambient-effects");
+
             // cartoon clouds far behind the mountain
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; amb && i < 4; i++) {
                 float y = skyBottom + (Hc - skyBottom - 100.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.7f) / 4.f;
                 auto cloud = scenery::cloud(0.9f + CCRANDOM_0_1() * 0.7f, 0.35f);
                 m_world->addChild(cloud, -19);
                 this->drift(cloud, y, 4.f + CCRANDOM_0_1() * 4.f, CCRANDOM_0_1() * W, 90.f);
             }
             // a few lower clouds that pass by the island, behind it
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; amb && i < 2; i++) {
                 auto cloud = scenery::cloud(1.1f + CCRANDOM_0_1() * 0.5f, 0.1f);
                 m_world->addChild(cloud, -16);
                 this->drift(cloud, m_baseY - 30.f - 60.f * static_cast<float>(i), 7.f + CCRANDOM_0_1() * 4.f, CCRANDOM_0_1() * W, 100.f);
             }
             // thin clouds drifting in front of the mountain, but behind the stops
             int nearClouds = std::max(3, static_cast<int>(Hc / 260.f));
-            for (int i = 0; i < nearClouds; i++) {
+            for (int i = 0; amb && i < nearClouds; i++) {
                 float y = skyBottom + 80.f + (Hc - skyBottom - 200.f) * (static_cast<float>(i) + CCRANDOM_0_1() * 0.6f) / static_cast<float>(nearClouds);
                 this->makeSoftCloud(y, 0.9f + CCRANDOM_0_1() * 0.7f, 95, 3, 6.f + CCRANDOM_0_1() * 7.f, CCRANDOM_0_1() * W);
             }
 
             // a few birds
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; amb && !scenery::theme().stars && i < 3; i++) {
                 auto bird = CCDrawNode::create();
                 strokeLine(bird, {ccp(-6.f, 2.f), ccp(0.f, -1.5f), ccp(6.f, 2.f)}, 0.8f, col(40, 44, 80), false);
                 float y = skyBottom + 40.f + CCRANDOM_0_1() * std::min(Hc * 0.5f, 520.f);
@@ -423,10 +488,10 @@ namespace {
             }
 
             // golden sparkles floating up the mountain
-            for (int i = 0; i < 24; i++) {
+            for (int i = 0; amb && i < 24; i++) {
                 float x = CCRANDOM_0_1() * W;
                 float y = m_baseY + CCRANDOM_0_1() * std::min(m_Hc * 0.75f, m_peak.y - m_baseY);
-                auto fly = fx("fx_glow.png"_spr, {x, y}, 0.16f + CCRANDOM_0_1() * 0.16f, {255, 240, 150}, 220, 8);
+                auto fly = fx("fx_glow.png"_spr, {x, y}, 0.16f + CCRANDOM_0_1() * 0.16f, scenery::theme().sparkle, 220, 8);
                 if (!fly) break;
                 float dx = (CCRANDOM_0_1() - 0.5f) * 60.f, dy = (CCRANDOM_0_1() - 0.5f) * 40.f;
                 float t = 2.f + CCRANDOM_0_1() * 2.5f;
@@ -440,11 +505,11 @@ namespace {
             }
 
             // snow blowing around the summit
-            for (int i = 0; i < 22; i++) {
+            for (int i = 0; amb && i < 22; i++) {
                 float x = cx - 130.f + CCRANDOM_0_1() * 260.f;
                 float top = m_peak.y + 24.f;
                 float y = top - CCRANDOM_0_1() * 150.f;
-                auto flake = fx("fx_glow.png"_spr, {x, y}, 0.07f + CCRANDOM_0_1() * 0.08f, {255, 255, 255}, 230, 9);
+                auto flake = fx("fx_glow.png"_spr, {x, y}, 0.07f + CCRANDOM_0_1() * 0.08f, scenery::theme().snowLit, 230, 9);
                 if (!flake) break;
                 float fall = 3.f + CCRANDOM_0_1() * 3.f;
                 float sway = (CCRANDOM_0_1() - 0.3f) * 50.f;
@@ -470,10 +535,11 @@ namespace {
             poly(ledge, {ccp(m_peak.x - 50.f, ly - 5.f), ccp(m_peak.x + 50.f, ly - 5.f), ccp(m_peak.x + 66.f, ly - 24.f), ccp(m_peak.x - 66.f, ly - 24.f)}, col(0, 0, 0));
             poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x - 63.f, ly - 22.f)}, col(138, 118, 98));
             poly(ledge, {ccp(m_peak.x + 10.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x + 22.f, ly - 22.f)}, col(108, 90, 74));
-            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 10.f), ccp(m_peak.x - 48.f, ly - 10.f)}, col(120, 168, 84));
+            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 10.f), ccp(m_peak.x - 48.f, ly - 10.f)}, col3(scenery::theme().grass, -0.1f));
             m_world->addChild(ledge, 4);
 
             // the flag on the summit
+            if (!flag("castle-flag")) return;
             auto pole = CCDrawNode::create();
             float apex = m_peak.y + kCastleLift + kCastleH / 2.f - 3.f; // the tip of the middle roof
             seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 24.f}, 1.7f, col(0, 0, 0));
@@ -506,7 +572,10 @@ namespace {
 
         void drawGold(size_t upToRoute) {
             m_gold->clear();
-            drawRoute(m_gold, upToRoute, 0.f, 3.1f, col(255, 216, 72), col(206, 142, 24), false);
+            ccColor4F light, shade;
+            ccColor3B spark;
+            progressColors(light, shade, spark);
+            drawRoute(m_gold, upToRoute, 0.f, 3.1f, light, shade, false);
         }
 
         // ---------------------------------------------------------------- stops
@@ -617,10 +686,12 @@ namespace {
                     group->addChild(spr, 2);
                 }
             } else {
-                auto num = CCLabelBMFont::create(std::to_string(number).c_str(), "bigFont.fnt");
-                num->setScale(number >= 10 ? 0.38f : 0.48f);
-                num->setPosition({c, c});
-                group->addChild(num, 2);
+                if (flag("show-stop-numbers")) {
+                    auto num = CCLabelBMFont::create(std::to_string(number).c_str(), "bigFont.fnt");
+                    num->setScale(number >= 10 ? 0.38f : 0.48f);
+                    num->setPosition({c, c});
+                    group->addChild(num, 2);
+                }
                 if (done) {
                     if (auto tick = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
                         tick->setScale(0.5f);
@@ -698,6 +769,7 @@ namespace {
         bool init(Trail trail) {
             if (!CCLayer::init()) return false;
             m_trail = std::move(trail);
+            scenery::applyTheme(Mod::get()->getSettingValue<std::string>("theme"));
             this->setKeypadEnabled(true);
 #ifdef GEODE_IS_DESKTOP
             this->setMouseEnabled(true);
@@ -920,7 +992,10 @@ namespace {
         // a small light that runs along the climbed part of the path, again and again
         void startSpark(size_t upTo) {
             if (upTo < 4) return;
-            auto spark = fx("fx_glow.png"_spr, m_route[0], 0.5f, {255, 236, 150}, 255, 7);
+            ccColor4F l, sh;
+            ccColor3B sparkColor;
+            progressColors(l, sh, sparkColor);
+            auto spark = fx("fx_glow.png"_spr, m_route[0], 0.5f, sparkColor, 255, 7);
             if (!spark) return;
             auto seq = CCArray::create();
             for (size_t i = 3; i <= upTo; i += 3) {
@@ -978,7 +1053,7 @@ namespace {
         void finishClimb() {
             m_following = false;
             int n = static_cast<int>(m_stops.size());
-            FMODAudioEngine::sharedEngine()->playEffect("achievement_01.ogg");
+            this->chime();
             if (m_current < n) {
                 auto where = m_stops[m_current].pos;
                 burst(where, 22, tierColor(m_trail.levels[m_current].rating), 54.f);
@@ -1221,13 +1296,14 @@ namespace {
             // how much easier or harder: about two stops' worth on the climb
             double cur = m_trail.levels[index].rating;
             double z = levelscale::stretch(cur);
+            double step = static_cast<double>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("change-step"), 1, 5));
             double lo, hi;
             if (action == 1) {
-                lo = levelscale::unstretch(z - 2.0);
+                lo = levelscale::unstretch(z - step);
                 hi = levelscale::unstretch(z - 0.2);
             } else if (action == 2) {
                 lo = levelscale::unstretch(z + 0.2);
-                hi = levelscale::unstretch(z + 2.0);
+                hi = levelscale::unstretch(z + step);
             } else {
                 lo = levelscale::unstretch(z - 0.8);
                 hi = levelscale::unstretch(z + 0.8);
@@ -1265,6 +1341,7 @@ namespace {
 
         // holding a stop down (or right-clicking it on a computer) opens the menu
         void pollHold(float dt) {
+            if (!flag("hold-to-change")) return;
             int held = -1;
             for (int i = 0; i < static_cast<int>(m_stops.size()); i++) {
                 if (m_stops[i].item && m_stops[i].item->isSelected()) { held = i; break; }

@@ -51,12 +51,14 @@ void flows::saveLength(int length) {
 }
 
 namespace {
-    constexpr int kYourLength = 30;
 
     // Your Trail warms up first: it starts in the middle of the rank below yours
     // (a Medium Demon starts on an Easy Demon).
     double startFor(double skillNow) {
         if (skillNow <= 0.0) return levelscale::kLowest;
+        auto where = Mod::get()->getSettingValue<std::string>("your-trail-start");
+        if (where == "At your level") return std::max(levelscale::kLowest, skillNow);
+        if (where == "From the bottom") return levelscale::kLowest;
         int rank = ui::rankIndex(skillNow);
         if (rank <= 0) return levelscale::kLowest;
         double lo = ui::rankFrom(rank - 1), hi = ui::rankFrom(rank);
@@ -156,7 +158,8 @@ void flows::yourTrail(Done done, bool fresh) {
             double to = summit ? summit->rating : levelscale::kHighest;
             double start = std::max(levelscale::kLowest, std::min(from, to - 3.0));
 
-            builder::ladder(start, to, kYourLength, summit, "Your Trail",
+            int length = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 10, 40));
+            builder::ladder(start, to, length, summit, "Your Trail",
                 [done = std::move(done)](bool ok, Trail trail, std::string error) mutable {
                     if (!ok) {
                         done(failure(error));

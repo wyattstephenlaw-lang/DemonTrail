@@ -6,7 +6,7 @@
 	},
 	"id": "zoomport.level-trails",
 	"name": "Level Trails",
-	"version": "v1.5.1",
+	"version": "v1.6.0",
 	"developer": "zoomport",
 	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the rated levels you've beaten and builds step-by-step trails up a floating-island mountain, from easy levels to any demon, using stars and GDDL ratings. Works for new players too.",
 	"tags": [
@@ -21,11 +21,97 @@
 		]
 	},
 	"settings": {
+		"theme": {
+			"type": "string",
+			"name": "Map theme",
+			"description": "How the trail map looks: Mountain, Volcano, Desert, Night, Ocean or Candy. Open a trail map again to see it.",
+			"default": "Mountain",
+			"one-of": ["Mountain", "Volcano", "Desert", "Night", "Ocean", "Candy"]
+		},
 		"unlock-all": {
 			"type": "bool",
 			"name": "Unlock every level",
 			"description": "Opens every level on every trail right away, instead of one at a time as you beat them.",
 			"default": false
+		},
+		"ambient-effects": {
+			"type": "bool",
+			"name": "Moving scenery",
+			"description": "Drifting clouds, birds, floating lights, falling snow, twinkling stars and waves on the trail map. Turn it off for a calm, still map (and a little less work for your device).",
+			"default": true
+		},
+		"celebration-effects": {
+			"type": "bool",
+			"name": "Celebration effects",
+			"description": "The sparkle bursts and fireworks when a level opens or a trail is finished.",
+			"default": true
+		},
+		"sounds": {
+			"type": "bool",
+			"name": "Sound effects",
+			"description": "Play a sound when a new level opens or you finish a trail.",
+			"default": true
+		},
+		"show-stop-numbers": {
+			"type": "bool",
+			"name": "Numbers on levels",
+			"description": "Show the number of each level on its bubble on the map.",
+			"default": true
+		},
+		"castle-flag": {
+			"type": "bool",
+			"name": "Flag on the castle",
+			"description": "Show the waving flag on top of the castle.",
+			"default": true
+		},
+		"progress-color": {
+			"type": "string",
+			"name": "Progress path colour",
+			"description": "The colour of the glowing path that shows how far you have climbed.",
+			"default": "Gold",
+			"one-of": ["Gold", "Green", "Cyan", "Pink", "White"]
+		},
+		"hold-to-change": {
+			"type": "bool",
+			"name": "Hold a level to change it",
+			"description": "Holding a level on the map for a moment opens the menu to reroll, make it easier or harder, or skip it (on a computer, right-click always works). Turn this off if you scroll with long presses.",
+			"default": true
+		},
+		"change-step": {
+			"type": "int",
+			"name": "How much easier or harder",
+			"description": "How big a step 'Easier' and 'Harder' take when you change a level. 1 is a small step, 5 is a big one.",
+			"default": 2,
+			"min": 1,
+			"max": 5,
+			"control": {
+				"slider": true
+			}
+		},
+		"your-trail-length": {
+			"type": "int",
+			"name": "Levels in Your Trail",
+			"description": "How many levels a new Your Trail has, from your level up to the castle.",
+			"default": 30,
+			"min": 10,
+			"max": 40,
+			"control": {
+				"slider": true
+			}
+		},
+		"your-trail-start": {
+			"type": "string",
+			"name": "Where Your Trail starts",
+			"description": "A rank below you gives an easy warm-up first. At your level starts right where you are. From the bottom starts at the easiest levels.",
+			"default": "A rank below you",
+			"one-of": ["A rank below you", "At your level", "From the bottom"]
+		},
+		"recommendation-difficulty": {
+			"type": "string",
+			"name": "Recommended level difficulty",
+			"description": "How hard the 'Next level to beat' on the Rank screen is compared to your level.",
+			"default": "Normal",
+			"one-of": ["Gentle", "Normal", "Tough"]
 		}
 	},
 	"dependencies": {
