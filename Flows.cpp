@@ -91,80 +91,18 @@ void flows::customFor(TrailLevel target, int length, Done done) {
 
 void flows::customFromText(std::string text, int length, Done done) {
     text = trim(text);
-    if (text.empty()) {
-        done(failure("Type a demon's name or its level ID first."));
+    if (!allDigits(text)) {
+        done(failure("Type the level ID of the demon first (numbers only)."));
         return;
     }
-
-    if (allDigits(text)) {
-        int id = std::stoi(text);
-        gddl::byId(id, [length, done = std::move(done)](bool ok, TrailLevel level, std::string error) mutable {
-            if (!ok) {
-                done(failure(error));
-                return;
-            }
-            customFor(std::move(level), length, std::move(done));
-        });
-        return;
-    }
-
-    gddl::Query q;
-    q.name = text;
-    q.sort = "popularity";
-    q.dir = "desc";
-    q.limit = 25;
-    q.page = 0;
-    // classic demons only: Long and XL
-    auto shared = std::make_shared<std::vector<TrailLevel>>();
-    auto left = std::make_shared<int>(2);
-    auto failed = std::make_shared<std::string>();
-    auto finish = [text, length, shared, left, failed, done = std::move(done)]() mutable {
-        if (--(*left) > 0) return;
-        if (shared->empty()) {
-            done(failure(failed->empty()
-                ? fmt::format("No rated demon called \"{}\" was found on GDDL. Try the level ID instead.", text)
-                : *failed));
+    int id = std::stoi(text);
+    gddl::byId(id, [length, done = std::move(done)](bool ok, TrailLevel level, std::string error) mutable {
+        if (!ok) {
+            done(failure(error));
             return;
         }
-        auto& all = *shared;
-        std::sort(all.begin(), all.end(), [](TrailLevel const& a, TrailLevel const& b) {
-            return a.rating > b.rating;
-        });
-        // one exact name match wins straight away
-        std::vector<TrailLevel> exact;
-        for (auto const& l : all) {
-            if (lower(l.name) == lower(text)) exact.push_back(l);
-        }
-        if (exact.size() == 1) {
-            customFor(exact.front(), length, std::move(done));
-            return;
-        }
-        if (all.size() == 1) {
-            customFor(all.front(), length, std::move(done));
-            return;
-        }
-        Outcome out;
-        out.choices = exact.size() > 1 ? exact : all;
-        if (out.choices.size() > 20) out.choices.resize(20);
-        done(std::move(out));
-    };
-    auto finishPtr = std::make_shared<decltype(finish)>(std::move(finish));
-
-    for (int length4 : {3, 4}) {
-        auto query = q;
-        query.length = length4;
-        gddl::search(query, [shared, failed, finishPtr](bool ok, std::vector<TrailLevel> levels, std::string error) {
-            if (ok) {
-                for (auto& l : levels) {
-                    bool dup = std::any_of(shared->begin(), shared->end(), [&](TrailLevel const& e) { return e.id == l.id; });
-                    if (!dup) shared->push_back(std::move(l));
-                }
-            } else if (failed->empty()) {
-                *failed = error;
-            }
-            (*finishPtr)();
-        });
-    }
+        customFor(std::move(level), length, std::move(done));
+    });
 }
 
 void flows::tier(int lo, int hi, Done done) {

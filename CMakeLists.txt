@@ -20,6 +20,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Flows.cpp
     src/Deco.cpp
     src/Screens.cpp
+    src/Map.cpp
     src/Popups.cpp
     src/Hooks.cpp
 )

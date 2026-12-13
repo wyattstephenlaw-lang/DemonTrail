@@ -11,8 +11,8 @@ The first time you press Trail, the mod downloads the GDDL ratings list in one g
 
 ## The Trail menu
 
-- **Your Trail:** ten demons climbing from just above your level, with the ones you haven't beaten yet.
-- **Custom Trail:** type a demon's name or level ID, choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to that demon. Any demon works, not only extremes.
+- **Your Trail:** a mountain map. Ten demons are the stops on a winding path up the mountain, climbing from just above your level. Tap a stop to open the level or find a startpos copy. A **List** button shows the same trail as a normal level list.
+- **Custom Trail:** type the demon's **level ID** (required), choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to that demon. Any demon works, not only extremes.
 - **Tier Trails:** a climb through a band of GDDL tiers (1-5, 6-10, and so on up to 36-39).
 - **Random Trail:** a random demon a bit above your level, with a trail to get there.
 - **Stats:** your estimated level and how many demons you have in each tier band. You can nudge your level up or down, or press **Recheck** to scan your levels again.
@@ -25,3 +25,4 @@ Trails are shown as GD's normal level list. Each level also gets its tier and pl
 - Platformer demons are left out: only classic levels count.
 - Your level is the average of your few hardest classic demons, so a couple of lucky hard ones among lots of easy ones don't throw it off.
 - Only demons with a GDDL rating can be used.
+- 2-player levels are left out of trails (they still count as demons you've beaten, and you can still make a trail up to one by typing its level ID).

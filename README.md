@@ -8,8 +8,8 @@ It adds a **Trail** button to the Create menu page: bottom row, second to last, 
 
 | Button | What it does |
 | --- | --- |
-| Your Trail | Ten demons climbing from just above your level, preferring ones you haven't beaten. |
-| Custom Trail | Builds a trail of 3 to 25 levels up to any demon you type (name or level ID), for example "Bloodbath Trail". |
+| Your Trail | A mountain map: ten demons climbing from just above your level, as stops on a path up the mountain. |
+| Custom Trail | Builds a trail of 3 to 25 levels up to any demon whose level ID you type, for example "Bloodbath Trail". |
 | Tier Trails | Builds a climb through a band of GDDL tiers (1-5, 6-10 and so on up to 36-39). |
 | Random Trail | Picks a random demon a bit above your level and builds a trail to it. |
 | Stats | Your estimated level and demons per tier band. Lower / Higher / Auto, and Recheck. |
@@ -36,3 +36,4 @@ Trails are shown as GD's normal level list (10 per page). Each level gets its ti
 1. Put these files in a GitHub repo.
 2. Run the **Build Geode Mod** workflow in the Actions tab.
 3. Download the `.geode` file from the finished run.
+- Trails leave out 2-player levels. They still count as demons you've beaten, and you can target one by its level ID.

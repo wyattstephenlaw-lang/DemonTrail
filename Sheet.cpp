@@ -14,8 +14,8 @@ namespace {
     constexpr long long kFreshSeconds = 3LL * 24 * 3600;
     constexpr size_t kMinRows = 500; // anything smaller is treated as a broken download
 
-    std::filesystem::path ownFile() {
-        return Mod::get()->getSaveDir() / "gddl-tiers.txt";
+    std::string ownFile() {
+        return Mod::get()->getSaveDir().string() + "/gddl-tiers.txt";
     }
 
     // Our own saved copy: first line is the time it was saved, then "id|tier" lines.
@@ -47,7 +47,7 @@ namespace {
     std::shared_ptr<sheet::Table> readIntegration() {
         auto mod = Loader::get()->getLoadedMod("b1rtek.gddlintegration");
         if (!mod) return nullptr;
-        std::ifstream in(mod->getSaveDir() / "gddlcache.json");
+        std::ifstream in(mod->getSaveDir().string() + "/gddlcache.json");
         if (!in) return nullptr;
         std::stringstream content;
         content << in.rdbuf();

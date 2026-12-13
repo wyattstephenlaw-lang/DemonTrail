@@ -5,6 +5,7 @@
 #include <functional>
 #include <cctype>
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -23,7 +24,18 @@ namespace {
         static bool s_loaded = false;
         if (!s_loaded) {
             s_loaded = true;
-            std::istringstream in(Mod::get()->getSavedValue<std::string>("scan.cache"));
+            std::string saved;
+            {
+                // our own file survives a crash; the game's saved values only get written on a clean exit
+                std::ifstream file(Mod::get()->getSaveDir().string() + "/scan-cache.txt");
+                if (file) {
+                    std::stringstream ss;
+                    ss << file.rdbuf();
+                    saved = ss.str();
+                }
+            }
+            if (saved.empty()) saved = Mod::get()->getSavedValue<std::string>("scan.cache");
+            std::istringstream in(saved);
             std::string line;
             while (std::getline(in, line)) {
                 auto a = line.find('|');
@@ -48,6 +60,8 @@ namespace {
             out += fmt::format("{}|{:.4f}|{}\n", id, k.rating, k.name);
         }
         Mod::get()->setSavedValue<std::string>("scan.cache", out);
+        std::ofstream file(Mod::get()->getSaveDir().string() + "/scan-cache.txt", std::ios::trunc);
+        if (file) file << out;
     }
 
     // Level IDs your save says you completed. The key format comes from the game itself,
