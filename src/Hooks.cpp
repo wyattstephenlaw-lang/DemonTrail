@@ -59,7 +59,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
         float widest = std::max(base.width, 1.f);
         float k = std::min(1.f, 446.f / (count * widest + (count - 1) * gap));
 
-        auto spr = ui::greenButton("Trail", "icon_trail.png", base, 0.87f);
+        auto spr = ui::greenButton("Trail", "icon_trail.png", base, 0.97f);
         auto trail = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         trail->setID("trail-button"_spr);
 
@@ -82,7 +82,7 @@ class $modify(TrailCreatorLayer, CreatorLayer) {
 
     void addCornerButton() {
         auto winSize = CCDirector::get()->getWinSize();
-        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f}, 0.87f);
+        auto spr = ui::greenButton("Trail", "icon_trail.png", {70.f, 66.f}, 0.97f);
         auto item = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCreatorLayer::onTrail));
         item->setID("trail-button"_spr);
         auto menu = CCMenu::create();
@@ -130,7 +130,7 @@ class $modify(TrailCell, LevelCell) {
             ? fmt::format("Tier {:.1f}", entry->level.rating)
             : fmt::format("#{}  Tier {:.1f}", entry->index, entry->level.rating);
         auto label = ui::fitLabel(text, "bigFont.fnt", 0.3f, 74.f);
-        label->setPosition({x, y + 29.f});
+        label->setPosition({x, y + 40.f});
         holder->addChild(label);
 
         SEL_MenuHandler handler = deco::pickMode()
@@ -140,7 +140,7 @@ class $modify(TrailCell, LevelCell) {
             deco::pickMode() ? "Trail" : "Startpos", 70, true, "goldFont.fnt",
             deco::pickMode() ? "GJ_button_01.png" : "GJ_button_04.png", 24.f, 0.55f);
         auto btn = CCMenuItemSpriteExtra::create(spr, this, handler);
-        btn->setPosition({x, y - 29.f});
+        btn->setPosition({x, y + 24.f});
         m_mainMenu->addChild(btn);
         btn->setID("trail-startpos"_spr);
     }

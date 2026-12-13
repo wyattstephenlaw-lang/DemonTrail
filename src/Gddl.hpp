@@ -16,6 +16,7 @@ struct Query {
     std::string dir = "desc";
     int limit = 25;          // GDDL allows at most 25
     int page = 0;            // GDDL pages start at 0
+    bool noTwoPlayer = true; // leave 2-player levels out
 };
 
 using ListCallback = std::function<void(bool ok, std::vector<TrailLevel> levels, std::string error)>;

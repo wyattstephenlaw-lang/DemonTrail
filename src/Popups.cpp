@@ -25,11 +25,13 @@ namespace {
             this->setTitle("Custom Trail");
             m_count = flows::savedLength();
 
-            auto hint = CCLabelBMFont::create("Pick a demon to train for", "goldFont.fnt");
+            auto hint = CCLabelBMFont::create("Level ID of the demon to train for", "goldFont.fnt");
             hint->setScale(0.55f);
             m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 62));
 
-            m_input = TextInput::create(260.f, "Demon name or level ID", "bigFont.fnt");
+            m_input = TextInput::create(260.f, "Level ID (required)", "bigFont.fnt");
+            m_input->setFilter("0123456789");
+            m_input->setMaxCharCount(9);
             m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0, 34));
 
             auto lenTitle = CCLabelBMFont::create("Levels in the trail", "goldFont.fnt");
@@ -81,15 +83,13 @@ namespace {
             m_busy = true;
             flows::saveLength(m_count);
 
-            auto circle = ui::busy(this);
-            WeakRef<LoadingCircle> weakCircle = circle;
-            WeakRef<CustomPopup> weakSelf = this;
-            flows::customFromText(m_input->getString(), m_count, [weakCircle, weakSelf](flows::Outcome out) {
-                if (auto c = weakCircle.lock()) c->fadeAndRemove();
-                auto self = weakSelf.lock();
-                if (self) self->m_busy = false;
-                if (out.ok || !out.choices.empty()) {
-                    if (self) self->onClose(nullptr);
+            Ref<LoadingCircle> circle = ui::busy(this);
+            Ref<CustomPopup> self = this;
+            flows::customFromText(m_input->getString(), m_count, [circle, self](flows::Outcome out) {
+                circle->fadeAndRemove();
+                self->m_busy = false;
+                if (out.ok) {
+                    if (self->getParent()) self->onClose(nullptr);
                 }
                 screens::handle(std::move(out), false);
             });
@@ -140,15 +140,12 @@ namespace {
             if (index < 0 || index >= skill::kBands) return;
             m_busy = true;
 
-            auto circle = ui::busy(this);
-            WeakRef<LoadingCircle> weakCircle = circle;
-            WeakRef<TierPopup> weakSelf = this;
-            flows::tier(skill::kBandLo[index], skill::kBandHi[index], [weakCircle, weakSelf](flows::Outcome out) {
-                if (auto c = weakCircle.lock()) c->fadeAndRemove();
-                if (auto self = weakSelf.lock()) {
-                    self->m_busy = false;
-                    if (out.ok) self->onClose(nullptr);
-                }
+            Ref<LoadingCircle> circle = ui::busy(this);
+            Ref<TierPopup> self = this;
+            flows::tier(skill::kBandLo[index], skill::kBandHi[index], [circle, self](flows::Outcome out) {
+                circle->fadeAndRemove();
+                self->m_busy = false;
+                if (out.ok && self->getParent()) self->onClose(nullptr);
                 screens::handle(std::move(out), false);
             });
         }

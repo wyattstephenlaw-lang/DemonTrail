@@ -103,7 +103,7 @@ namespace {
                 for (size_t i = 1; i < pts.size(); i++) art->drawSegment(pts[i - 1], pts[i], r, color);
             };
 
-            m_peak = {cx + 6.f, H - 50.f};
+            m_peak = CCPoint(cx + 6.f, H - 50.f);
             m_left = {{cx - 218.f, 12.f}, {cx - 130.f, 104.f}, {cx - 66.f, 176.f}, m_peak};
             m_right = {{cx + 218.f, 12.f}, {cx + 136.f, 98.f}, {cx + 76.f, 178.f}, m_peak};
             CCPoint mid = {cx - 6.f, 12.f};

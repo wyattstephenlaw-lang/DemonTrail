@@ -131,6 +131,7 @@ void gddl::search(Query q, ListCallback cb) {
             if (q.maxRating >= 0) req.param("maxRating", q.maxRating);
             if (q.length >= 0) req.param("length", std::to_string(q.length));
             if (!q.name.empty()) req.param("name", q.name);
+            if (q.noTwoPlayer) req.param("twoPlayer", std::string("no"));
             async::spawn(req.get("https://gdladder.com/api/levels"), std::move(h));
         },
         [cb = std::move(cb)](web::WebResponse res) {
@@ -199,6 +200,10 @@ void gddl::byId(int levelId, LevelCallback cb) {
             int length = -1;
             if (!readLevel(root, lvl, length)) {
                 cb(false, {}, "That demon has no GDDL rating yet.");
+                return;
+            }
+            if (length == 5) {
+                cb(false, {}, "That's a platformer demon. Trails only use classic demons.");
                 return;
             }
             cb(true, std::move(lvl), "");
