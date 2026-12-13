@@ -1,3 +1,9 @@
+# v1.5.0
+
+- The last level of every trail is now a castle on top of the mountain, with a flag on its tallest tower. It is grey and locked until you reach it, glows in the colour of its difficulty when it opens, and turns gold with red roofs when you beat it
+- Removed the "click three times to unlock" trick. There is now a setting, **Unlock every level**, in the mod's settings (off by default)
+- Saved Trails: each card has a small mountain-and-castle picture instead of the coloured square and stripe, and the castle in the picture turns gold when you have finished the trail
+
 # v1.4.4
 
 - Fixed getting rate limited by Geometry Dash when you have beaten a lot of levels. The scan now goes at a gentler pace, and when GD stops answering it tells apart "those levels are deleted" from "the servers are limiting me": it waits (20 to 80 seconds, shown on screen) and tries again instead of hammering the servers. If GD keeps refusing, it stops with your progress saved, so Try again later carries on from where it left off

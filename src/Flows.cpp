@@ -81,18 +81,8 @@ namespace {
         return false; // everything is beaten: time for a new one
     }
 
-    // forget the levels you unlocked by clicking, for the levels of a trail that is being replaced
-    void forgetUnlocks(Trail const& old) {
-        auto list = Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks");
-        std::erase_if(list, [&](int id) {
-            return std::any_of(old.levels.begin(), old.levels.end(), [&](TrailLevel const& l) { return l.id == id; });
-        });
-        Mod::get()->setSavedValue<std::vector<int>>("forced-unlocks", list);
-    }
-
     void finishYours(Trail trail, flows::Done done) {
         trail.title = "Your Trail";
-        if (auto old = saved::loadYours()) forgetUnlocks(*old);
         saved::storeYours(trail);
         flows::Outcome out;
         out.ok = true;
@@ -115,7 +105,7 @@ void flows::yourTrail(Done done, bool fresh) {
 
     std::set<int> avoidIds;
     // a new trail replaces the old one completely: none of its levels come back,
-    // and the levels you unlocked by clicking are locked again
+    
     if (auto old = saved::loadYours()) {
         std::vector<int> ids;
         for (auto const& l : old->levels) ids.push_back(l.id);

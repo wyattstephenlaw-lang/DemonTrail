@@ -34,6 +34,8 @@ namespace {
     };
 
     constexpr float kStopSize = 36.f;
+    constexpr float kCastleW = 84.f, kCastleH = 86.f;
+    constexpr float kCastleLift = 36.f; // how far above the peak the middle of the castle sits
 
     class MapLayer : public CCLayer {
     protected:
@@ -50,10 +52,7 @@ namespace {
         std::vector<int> m_routeAt;       // where each stop sits in m_route
         std::vector<bool> m_beaten;
         int m_current = 0;                // levels beaten in a row from the start
-        std::set<int> m_forced;           // level ids you unlocked by clicking them three times
-        int m_unlockIndex = -1;
-        int m_unlockClicks = 0;
-        double m_unlockTime = 0.0;
+        bool m_unlockAll = false;         // the "unlock every level" setting
         CCLabelBMFont* m_sub = nullptr;
         bool m_ready = false;
         CCDrawNode* m_gold = nullptr;
@@ -397,23 +396,33 @@ namespace {
             }
 
             // a glow around the summit
-            if (auto aura = fx("fx_glow.png"_spr, {m_peak.x, m_peak.y - 4.f}, 3.0f, {255, 240, 190}, 80, -6)) {
+            if (auto aura = fx("fx_glow.png"_spr, {m_peak.x, m_peak.y + kCastleLift}, 3.6f, {255, 240, 190}, 80, -6)) {
                 aura->runAction(CCRepeatForever::create(CCSequence::create(
                     CCEaseSineInOut::create(CCScaleTo::create(2.2f, 3.5f)),
                     CCEaseSineInOut::create(CCScaleTo::create(2.2f, 2.8f)), nullptr)));
             }
 
+            // a rocky ledge for the castle to stand on
+            auto ledge = CCDrawNode::create();
+            float ly = m_peak.y;
+            poly(ledge, {ccp(m_peak.x - 50.f, ly - 5.f), ccp(m_peak.x + 50.f, ly - 5.f), ccp(m_peak.x + 66.f, ly - 24.f), ccp(m_peak.x - 66.f, ly - 24.f)}, col(0, 0, 0));
+            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x - 63.f, ly - 22.f)}, col(138, 118, 98));
+            poly(ledge, {ccp(m_peak.x + 10.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 63.f, ly - 22.f), ccp(m_peak.x + 22.f, ly - 22.f)}, col(108, 90, 74));
+            poly(ledge, {ccp(m_peak.x - 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 6.5f), ccp(m_peak.x + 48.f, ly - 10.f), ccp(m_peak.x - 48.f, ly - 10.f)}, col(120, 168, 84));
+            m_world->addChild(ledge, 4);
+
             // the flag on the summit
             auto pole = CCDrawNode::create();
-            seg(pole, {m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 1.7f, col(0, 0, 0));
-            seg(pole, {m_peak.x, m_peak.y - 6.f}, {m_peak.x, m_peak.y + 28.f}, 0.85f, col(255, 255, 255));
-            m_world->addChild(pole, 6);
+            float apex = m_peak.y + kCastleLift + kCastleH / 2.f - 3.f; // the tip of the middle roof
+            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 24.f}, 1.7f, col(0, 0, 0));
+            seg(pole, {m_peak.x, apex - 2.f}, {m_peak.x, apex + 24.f}, 0.85f, col(255, 255, 255));
+            m_world->addChild(pole, 12);
             auto cloth = CCDrawNode::create();
             Pts outer = {ccp(-1.f, 1.f), ccp(22.f, -6.f), ccp(-1.f, -14.f)};
             poly(cloth, outer, col(0, 0, 0));
             poly(cloth, {ccp(0.5f, -0.2f), ccp(19.f, -6.f), ccp(0.5f, -12.8f)}, col(236, 52, 52));
-            cloth->setPosition({m_peak.x + 1.f, m_peak.y + 28.f});
-            m_world->addChild(cloth, 6);
+            cloth->setPosition({m_peak.x + 1.f, apex + 24.f});
+            m_world->addChild(cloth, 12);
             cloth->runAction(CCRepeatForever::create(CCSequence::create(
                 CCEaseSineInOut::create(CCSkewTo::create(0.6f, 0.f, 9.f)),
                 CCEaseSineInOut::create(CCSkewTo::create(0.6f, 0.f, -9.f)), nullptr)));
@@ -439,6 +448,91 @@ namespace {
         }
 
         // ---------------------------------------------------------------- stops
+
+        // the last level of every trail: a castle on the peak
+        CCNode* makeCastle(ccColor3B stone, ccColor3B roof, ccColor3B window, bool lock, bool done) {
+            auto group = CCNode::create();
+            group->setContentSize({kCastleW, kCastleH});
+            group->setAnchorPoint({0.5f, 0.5f});
+            group->setPosition({kCastleW / 2.f, kCastleH / 2.f});
+            auto art = CCDrawNode::create();
+            group->addChild(art);
+
+            struct Part { Pts pts; ccColor4F color; };
+            std::vector<Part> parts;
+            auto rect = [&](float x0, float y0, float x1, float y1, ccColor4F c) {
+                parts.push_back({{ccp(x0, y0), ccp(x1, y0), ccp(x1, y1), ccp(x0, y1)}, c});
+            };
+            auto tri = [&](CCPoint a, CCPoint b, CCPoint c3, ccColor4F c) { parts.push_back({{a, b, c3}, c}); };
+
+            auto body = col3(stone);
+            auto shade = col3(stone, -0.17f);
+            auto lit = col3(stone, 0.08f);
+            auto roofC = col3(roof);
+            auto roofShade = col3(roof, -0.2f);
+            auto glass = col3(window);
+            auto dark = col(44, 32, 44);
+
+            // walls and the gate
+            rect(24.f, 8.f, 60.f, 34.f, body);
+            rect(51.f, 8.f, 60.f, 34.f, shade);
+            for (float x : {25.f, 31.f, 51.f, 56.f}) rect(x, 34.f, x + 4.f, 39.f, body);
+            // side towers with pointed roofs
+            for (float x0 : {6.f, 60.f}) {
+                rect(x0, 8.f, x0 + 18.f, 40.f, body);
+                rect(x0 + 12.f, 8.f, x0 + 18.f, 40.f, shade);
+                rect(x0 + 6.f, 22.f, x0 + 10.f, 31.f, glass);
+                tri(ccp(x0 - 3.f, 40.f), ccp(x0 + 21.f, 40.f), ccp(x0 + 9.f, 58.f), roofC);
+                tri(ccp(x0 + 9.f, 40.f), ccp(x0 + 21.f, 40.f), ccp(x0 + 9.f, 58.f), roofShade);
+            }
+            // the tall middle tower
+            rect(34.f, 34.f, 50.f, 66.f, lit);
+            rect(44.f, 34.f, 50.f, 66.f, shade);
+            rect(39.f, 46.f, 43.f, 57.f, glass);
+            tri(ccp(31.f, 66.f), ccp(53.f, 66.f), ccp(42.f, 86.f), roofC);
+            tri(ccp(42.f, 66.f), ccp(53.f, 66.f), ccp(42.f, 86.f), roofShade);
+            // the gate: a door with a round top
+            rect(36.f, 8.f, 48.f, 22.f, dark);
+            Pts arch;
+            for (int k = 0; k <= 10; k++) {
+                float a = 3.1415927f * static_cast<float>(k) / 10.f;
+                arch.push_back(ccp(42.f + std::cos(a) * 6.f, 22.f + std::sin(a) * 6.f));
+            }
+            parts.push_back({arch, dark});
+
+            // a ground shadow, then black outlines under everything, then the colours
+            blob(art, ccp(kCastleW / 2.f, 6.f), 40.f, 5.f, col(0, 0, 0, 90), 24);
+            for (auto const& p : parts) {
+                CCPoint c(0.f, 0.f);
+                for (auto const& q : p.pts) { c.x += q.x; c.y += q.y; }
+                c.x /= static_cast<float>(p.pts.size());
+                c.y /= static_cast<float>(p.pts.size());
+                Pts out;
+                for (auto const& q : p.pts) {
+                    float dx = q.x - c.x, dy = q.y - c.y;
+                    float len = std::max(0.001f, std::sqrt(dx * dx + dy * dy));
+                    out.push_back(ccp(q.x + dx / len * 1.7f, q.y + dy / len * 1.7f));
+                }
+                poly(art, out, col(0, 0, 0));
+            }
+            for (auto const& p : parts) poly(art, p.pts, p.color);
+
+            if (lock) {
+                if (auto spr = CCSprite::createWithSpriteFrameName("GJ_lock_001.png")) {
+                    spr->setScale(0.5f);
+                    spr->setPosition({42.f, 17.f});
+                    group->addChild(spr, 2);
+                }
+            }
+            if (done) {
+                if (auto tick = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
+                    tick->setScale(0.55f);
+                    tick->setPosition({kCastleW - 8.f, kCastleH - 34.f});
+                    group->addChild(tick, 3);
+                }
+            }
+            return group;
+        }
 
         CCNode* makeGroup(ccColor3B color, bool lock, bool done, int number) {
             auto group = CCNode::create();
@@ -478,7 +572,7 @@ namespace {
 
         Vis visOf(int i) const {
             if (m_beaten[i]) return Vis::Beaten;
-            if (i <= m_current || m_forced.contains(m_trail.levels[i].id)) return Vis::Open;
+            if (i <= m_current || m_unlockAll) return Vis::Open;
             return Vis::Locked;
         }
 
@@ -556,16 +650,17 @@ namespace {
             for (int i = 0; i < n; i++) m_beaten[i] = gsm && gsm->hasCompletedOnlineLevel(m_trail.levels[i].id);
             m_current = 0;
             while (m_current < n && m_beaten[m_current]) m_current++;
-            for (int id : Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks")) m_forced.insert(id);
+            m_unlockAll = Mod::get()->getSettingValue<bool>("unlock-all");
             int beatenCount = static_cast<int>(std::count(m_beaten.begin(), m_beaten.end(), true));
 
             // the shape of the mountain: it stands on a floating island, with sky below it
             float stepY = 36.f;
             float baseY = 215.f;
             float yLow = baseY + 64.f;
-            float yHigh = yLow + stepY * static_cast<float>(std::max(0, n - 1));
-            float peakY = yHigh + 74.f;
-            m_Hc = std::max(m_H, peakY + 70.f);
+            // the last level is the castle on top, so the others stop short of the peak
+            float yHigh = yLow + stepY * static_cast<float>(std::max(0, n - 2));
+            float peakY = yHigh + 78.f;
+            m_Hc = std::max(m_H, peakY + 140.f);
             m_baseY = baseY;
             float baseHalf = std::min(m_W * 0.36f, 175.f + peakY * 0.05f);
             m_baseHalf = baseHalf;
@@ -604,6 +699,10 @@ namespace {
             // where each stop sits on the mountain
             std::vector<CCPoint> stopPos;
             for (int i = 0; i < n; i++) {
+                if (i == n - 1) {
+                    stopPos.push_back({m_peak.x, m_peak.y + kCastleLift});
+                    break;
+                }
                 float y = yLow + stepY * static_cast<float>(i);
                 float xl = edgeX(m_left, y) + 28.f;
                 float xr = edgeX(m_right, y) - 28.f;
@@ -616,7 +715,7 @@ namespace {
             std::vector<CCPoint> key;
             key.push_back({cx - 6.f, baseY - 17.f});
             for (auto const& p : stopPos) key.push_back(p);
-            key.push_back({m_peak.x, m_peak.y - 8.f});
+            key.push_back(key.back()); // the path ends at the castle gate
             for (size_t i = 0; i + 1 < key.size(); i++) {
                 if (i >= 1) m_routeAt.push_back(static_cast<int>(m_route.size()));
                 for (int s = 0; s < 8; s++) {
@@ -649,12 +748,20 @@ namespace {
                     glow->setVisible(false);
                     s.glow = glow;
                 }
+                bool castle = i == n - 1;
                 auto holder = CCNode::create();
-                holder->setContentSize({kStopSize, kStopSize});
+                holder->setContentSize(castle ? CCSize(kCastleW, kCastleH) : CCSize(kStopSize, kStopSize));
                 holder->setAnchorPoint({0.5f, 0.5f});
-                s.lockGroup = makeGroup({104, 108, 124}, true, false, i + 1);
-                s.openGroup = makeGroup(tierColor(lvl.rating), false, false, i + 1);
-                s.doneGroup = makeGroup({255, 208, 64}, false, true, i + 1);
+                if (castle) {
+                    s.lockGroup = makeCastle({104, 108, 124}, {86, 90, 108}, {56, 58, 72}, true, false);
+                    s.openGroup = makeCastle({186, 180, 200}, tierColor(lvl.rating), {255, 226, 120}, false, false);
+                    s.doneGroup = makeCastle({255, 226, 150}, {236, 62, 62}, {255, 255, 205}, false, true);
+                    if (s.glow) s.glow->setScale(2.4f);
+                } else {
+                    s.lockGroup = makeGroup({104, 108, 124}, true, false, i + 1);
+                    s.openGroup = makeGroup(tierColor(lvl.rating), false, false, i + 1);
+                    s.doneGroup = makeGroup({255, 208, 64}, false, true, i + 1);
+                }
                 holder->addChild(s.lockGroup);
                 holder->addChild(s.openGroup);
                 holder->addChild(s.doneGroup);
@@ -671,7 +778,7 @@ namespace {
             int shownCurrent = climb ? before : m_current;
             for (int i = 0; i < n; i++) {
                 Vis v;
-                if (climb && i >= shownCurrent) v = (i == shownCurrent) ? Vis::Open : (m_beaten[i] && i > m_current ? Vis::Beaten : Vis::Locked);
+                if (climb && i >= shownCurrent) v = (i == shownCurrent) ? Vis::Open : (m_beaten[i] && i > m_current ? Vis::Beaten : (m_unlockAll ? Vis::Open : Vis::Locked));
                 else v = visOf(i);
                 showVis(i, v, false);
             }
@@ -716,7 +823,7 @@ namespace {
                         float a = (CCRANDOM_0_1() - 0.5f) * 120.f;
                         float b = (CCRANDOM_0_1() - 0.2f) * 90.f;
                         static ccColor3B const palette[] = {{255, 214, 70}, {255, 110, 90}, {120, 230, 255}, {170, 255, 120}};
-                        this->burst({m_peak.x + a, m_peak.y + 20.f + b}, 14, palette[rand() % 4], 46.f);
+                        this->burst({m_peak.x + a, m_peak.y + 70.f + b}, 14, palette[rand() % 4], 46.f);
                     }),
                     nullptr)));
             }
@@ -816,10 +923,10 @@ namespace {
                     CCSpawn::create(CCMoveBy::create(0.5f, ccp(0.f, 18.f)), CCFadeTo::create(0.5f, 0), nullptr),
                     CCRemoveSelf::create(), nullptr));
             } else {
-                burst({m_peak.x, m_peak.y + 20.f}, 36, {255, 214, 70}, 90.f);
+                burst({m_peak.x, m_peak.y + 60.f}, 36, {255, 214, 70}, 90.f);
                 auto text = CCLabelBMFont::create("TRAIL COMPLETE!", "goldFont.fnt");
                 text->setScale(0.1f);
-                text->setPosition({m_peak.x, m_peak.y - 40.f});
+                text->setPosition({m_peak.x, m_peak.y - 22.f});
                 m_world->addChild(text, 45);
                 text->runAction(CCSequence::create(
                     CCEaseBackOut::create(CCScaleTo::create(0.4f, 0.8f)),
@@ -912,11 +1019,8 @@ namespace {
 
             auto name = ui::fitLabel(fmt::format("{}. {}", index + 1, lvl.name), "bigFont.fnt", 0.46f, 210.f);
             std::string detail;
-            if (locked && m_unlockIndex == index && m_unlockClicks > 0) {
-                int left = 3 - m_unlockClicks;
-                detail = fmt::format("Locked. Click {} more {} to unlock", left, left == 1 ? "time" : "times");
-            } else if (locked && index > 0) {
-                detail = fmt::format("Beat {} to unlock (or click 3 times)", m_trail.levels[index - 1].name);
+            if (locked && index > 0) {
+                detail = fmt::format("Beat {} to unlock", m_trail.levels[index - 1].name);
             } else {
                 detail = fmt::format("by {}   {}", lvl.creator, ui::tierText(lvl.rating));
             }
@@ -993,6 +1097,7 @@ namespace {
             for (int i = 0; i < static_cast<int>(m_stops.size()); i++) {
                 float dx = m_stops[i].pos.x - local.x, dy = m_stops[i].pos.y - local.y;
                 float d = dx * dx + dy * dy;
+                if (i == static_cast<int>(m_stops.size()) - 1) d *= 0.25f; // the castle is bigger
                 if (d < bestDist) {
                     bestDist = d;
                     best = i;
@@ -1007,19 +1112,7 @@ namespace {
             if (index < 0 || index >= static_cast<int>(m_stops.size())) return;
             auto& s = m_stops[index];
             if (s.vis == Vis::Locked) {
-                // three quick clicks unlock it anyway
-                double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-                if (m_unlockIndex != index || now - m_unlockTime > 3.0) {
-                    m_unlockIndex = index;
-                    m_unlockClicks = 0;
-                }
-                m_unlockClicks++;
-                m_unlockTime = now;
-                if (m_unlockClicks >= 3) {
-                    this->forceUnlock(index);
-                    return;
-                }
-                // not yet: a little shake and how many clicks are left
+                // a little shake, and what it takes to open it
                 s.item->stopAllActions();
                 s.item->runAction(CCSequence::create(
                     CCMoveBy::create(0.05f, ccp(-4.f, 0.f)), CCMoveBy::create(0.1f, ccp(8.f, 0.f)),
@@ -1038,28 +1131,6 @@ namespace {
                 this->showTip(index);
             }
 #endif
-        }
-
-        void forceUnlock(int index) {
-            m_unlockIndex = -1;
-            m_unlockClicks = 0;
-            // unlocking a level opens every level before it too
-            auto list = Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks");
-            for (int j = 0; j <= index; j++) {
-                int id = m_trail.levels[j].id;
-                m_forced.insert(id);
-                if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
-            }
-            if (list.size() > 600) list.erase(list.begin(), list.begin() + 100);
-            Mod::get()->setSavedValue<std::vector<int>>("forced-unlocks", list);
-
-            this->clearTip();
-            m_selected = -1;
-            for (int j = 0; j <= index; j++) showVis(j, m_beaten[j] ? Vis::Beaten : Vis::Open, true);
-            for (int j = std::max(0, index - 3); j < index; j++) burst(m_stops[j].pos, 8, tierColor(m_trail.levels[j].rating), 30.f);
-            burst(m_stops[index].pos, 14, tierColor(m_trail.levels[index].rating), 40.f);
-            FMODAudioEngine::sharedEngine()->playEffect("achievement_01.ogg");
-            if (m_hover == index) this->showTip(index);
         }
 
         // you come back to this screen after playing a level: did you beat anything new?
@@ -1106,7 +1177,7 @@ namespace {
 
         void onRebuild(CCObject*) {
             Ref<MapLayer> self = this;
-            createQuickPopup("New trail", "Build a brand new <cy>Your Trail</c>?\n<cr>Every level in this trail will be replaced,</c> and the levels you unlocked by clicking <cr>will be locked again.</c> Levels you beat in GD stay beaten.",
+            createQuickPopup("New trail", "Build a brand new <cy>Your Trail</c>?\n<cr>Every level in this trail will be replaced.</c> Levels you beat in GD stay beaten.",
                 "No", "Build", [self](FLAlertLayer*, bool yes) {
                     if (!yes || !self->getParent()) return;
                     Ref<LoadingCircle> circle = ui::busy(self.data());

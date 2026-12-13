@@ -753,17 +753,29 @@ namespace {
                 card->setPosition({cx, y});
                 m_rows->addChild(card, 1);
 
-                // a stripe in the colour of the hardest level
-                auto stripe = CCScale9Sprite::create("square02b_001.png");
-                stripe->setContentSize({7.f, cardH - 10.f});
-                stripe->setColor(accent);
-                stripe->setPosition({left + 8.f, y});
-                m_rows->addChild(stripe, 2);
-
-                if (auto icon = CCSprite::create("icon_trail.png"_spr)) {
-                    icon->setScale(44.f / icon->getContentSize().height);
-                    icon->setPosition({left + 40.f, y});
-                    m_rows->addChild(icon, 2);
+                // a little picture of the trail: a mountain with a castle on top, lit when you have finished it
+                {
+                    auto pic = CCDrawNode::create();
+                    float px = left + 38.f;
+                    auto at = [&](float dx, float dy) { return ccp(px + dx, y + dy); };
+                    auto castleColor = complete ? ccColor3B{255, 214, 70} : accent;
+                    draw::poly(pic, {at(-30.f, -25.f), at(30.f, -25.f), at(30.f, 25.f), at(-30.f, 25.f)}, draw::col(0, 0, 0));
+                    draw::poly(pic, {at(-28.5f, -23.5f), at(28.5f, -23.5f), at(28.5f, 23.5f), at(-28.5f, 23.5f)}, draw::col(14, 30, 74));
+                    draw::poly(pic, {at(-28.5f, -23.5f), at(-3.f, -23.5f), at(-16.f, 4.f)}, draw::col(32, 62, 140));
+                    draw::poly(pic, {at(-12.f, -23.5f), at(28.5f, -23.5f), at(8.f, 10.f)}, draw::col(48, 90, 176));
+                    draw::poly(pic, {at(8.f, -23.5f), at(28.5f, -23.5f), at(8.f, 10.f)}, draw::col(36, 70, 146));
+                    draw::poly(pic, {at(4.f, 4.f), at(12.f, 4.f), at(8.f, 10.f)}, draw::col(245, 250, 255));
+                    // the castle
+                    draw::poly(pic, {at(3.f, 10.f), at(13.f, 10.f), at(13.f, 16.f), at(3.f, 16.f)}, draw::col3(castleColor, -0.1f));
+                    draw::poly(pic, {at(2.f, 16.f), at(14.f, 16.f), at(8.f, 23.f)}, draw::col3(castleColor));
+                    m_rows->addChild(pic, 2);
+                    if (complete) {
+                        if (auto tick = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
+                            tick->setScale(0.5f);
+                            tick->setPosition({left + 64.f, y + 22.f});
+                            m_rows->addChild(tick, 3);
+                        }
+                    }
                 }
 
                 auto name = ui::fitLabel(t.title, "bigFont.fnt", 0.5f, 190.f);

@@ -6,7 +6,7 @@
 	},
 	"id": "zoomport.level-trails",
 	"name": "Level Trails",
-	"version": "v1.4.4",
+	"version": "v1.5.0",
 	"developer": "zoomport",
 	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the rated levels you've beaten and builds step-by-step trails up a floating-island mountain, from easy levels to any demon, using stars and GDDL ratings. Works for new players too.",
 	"tags": [
@@ -19,6 +19,14 @@
 		"sprites": [
 			"resources/*.png"
 		]
+	},
+	"settings": {
+		"unlock-all": {
+			"type": "bool",
+			"name": "Unlock every level",
+			"description": "Opens every level on every trail right away, instead of one at a time as you beat them.",
+			"default": false
+		}
 	},
 	"dependencies": {
 		"geode.node-ids": {
