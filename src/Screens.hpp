@@ -28,6 +28,9 @@ void showStats();
 // The rank ladder, your hardest levels, and the friends and top-player boards.
 void showRanks();
 
+// The "Choose your goal level" screen of Custom Trail (search or browse, then press Choose).
+void showPicker();
+
 // Do the right thing with what a flow produced: show the trail map, or the error.
 void handle(flows::Outcome outcome, bool replaceCurrent);
 

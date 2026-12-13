@@ -32,6 +32,48 @@ CCMenuItemSpriteExtra* ui::textButton(char const* text, int width, CCObject* tar
     return CCMenuItemSpriteExtra::create(spr, target, selector);
 }
 
+CCMenuItemSpriteExtra* ui::pillButton(char const* text, CCSize size, ccColor3B color, CCObject* target,
+                                      SEL_MenuHandler selector, float textScale) {
+    auto holder = CCNode::create();
+    holder->setContentSize(size);
+    holder->setAnchorPoint({0.5f, 0.5f});
+    auto edge = CCScale9Sprite::create("square02b_001.png");
+    edge->setContentSize(size);
+    edge->setColor({0, 0, 0});
+    edge->setPosition({size.width / 2.f, size.height / 2.f});
+    holder->addChild(edge, 0);
+    auto dark = CCScale9Sprite::create("square02b_001.png");
+    dark->setContentSize({size.width - 3.f, size.height - 3.f});
+    auto darker = [](GLubyte v) { return static_cast<GLubyte>(v * 0.62f); };
+    dark->setColor({darker(color.r), darker(color.g), darker(color.b)});
+    dark->setPosition({size.width / 2.f, size.height / 2.f});
+    holder->addChild(dark, 1);
+    auto face = CCScale9Sprite::create("square02b_001.png");
+    face->setContentSize({size.width - 3.f, size.height - 6.f});
+    face->setColor(color);
+    face->setPosition({size.width / 2.f, size.height / 2.f + 1.5f});
+    holder->addChild(face, 2);
+    auto label = CCLabelBMFont::create(text, "goldFont.fnt");
+    float w = std::max(1.f, label->getContentSize().width);
+    float k = std::min(textScale, (size.width - 8.f) / w);
+    label->setScale(k);
+    label->setPosition({size.width / 2.f, size.height / 2.f + 1.5f});
+    holder->addChild(label, 3);
+    return CCMenuItemSpriteExtra::create(holder, target, selector);
+}
+
+void ui::rowOf(std::vector<CCNode*> const& items, float cx, float y, float gap) {
+    float total = 0.f;
+    for (auto* n : items) total += n->getContentSize().width * n->getScaleX();
+    if (!items.empty()) total += gap * static_cast<float>(items.size() - 1);
+    float x = cx - total / 2.f;
+    for (auto* n : items) {
+        float w = n->getContentSize().width * n->getScaleX();
+        n->setPosition({x + w / 2.f, y});
+        x += w + gap;
+    }
+}
+
 CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size, float fit, float dropFraction) {
     auto holder = CCNode::create();
     holder->setContentSize(size);

@@ -31,13 +31,13 @@ namespace {
             m_mainLayer->addChildAtPosition(m_countLabel, Anchor::Center, ccp(0, 22));
 
             struct Step { char const* text; int delta; float x; };
-            Step steps[4] = {{"-5", -5, -105.f}, {"-1", -1, -55.f}, {"+1", 1, 55.f}, {"+5", 5, 105.f}};
+            Step steps[4] = {{"-5", -5, -112.f}, {"-1", -1, -62.f}, {"+1", 1, 62.f}, {"+5", 5, 112.f}};
             for (auto const& s : steps) {
-                auto btn = ui::textButton(s.text, 36, this, menu_selector(LengthPopup::onStep), "GJ_button_04.png", 0.7f, 26.f);
+                auto btn = ui::pillButton(s.text, {44.f, 24.f}, {150, 150, 150}, this, menu_selector(LengthPopup::onStep), 0.6f);
                 btn->setTag(s.delta);
                 m_buttonMenu->addChildAtPosition(btn, Anchor::Center, ccp(s.x, 22));
             }
-            auto autoBtn = ui::textButton("Automatic", 110, this, menu_selector(LengthPopup::onAuto), "GJ_button_01.png", 0.7f, 28.f);
+            auto autoBtn = ui::pillButton("Automatic", {120.f, 26.f}, {110, 220, 50}, this, menu_selector(LengthPopup::onAuto), 0.6f);
             m_buttonMenu->addChildAtPosition(autoBtn, Anchor::Center, ccp(0, -22));
 
             auto note = CCLabelBMFont::create("Automatic picks the length from how far the goal is above your level.", "chatFont.fnt");
@@ -153,11 +153,9 @@ namespace {
         }
 
         void onChoose(CCObject*) {
-            // close this window, open GD's search, and let the next level you press "Choose" on be the goal
+            // close this window and open the Choose screen; the level you pick comes back to the Trail page
             this->onClose(nullptr);
-            choose::begin();
-            auto scene = LevelSearchLayer::scene(0);
-            CCDirector::get()->pushScene(CCTransitionFade::create(0.4f, scene));
+            screens::showPicker();
         }
 
         void onGo(CCObject*) {

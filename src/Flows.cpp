@@ -70,13 +70,9 @@ namespace {
     bool stillGood(Trail const& t, double skillNow) {
         if (t.levels.size() < 5) return false;
         auto gsm = GameStatsManager::sharedState();
-        // a trail you haven't touched that is much shorter than the length you asked for is rebuilt
+        // a trail built for a different length than the setting asks for is replaced (older trails have no mark at all)
         int wanted = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 30, 150));
-        bool touched = false;
-        for (auto const& l : t.levels) {
-            if (gsm && gsm->hasCompletedOnlineLevel(l.id)) { touched = true; break; }
-        }
-        if (!touched && static_cast<int>(t.levels.size()) + 10 < wanted) return false;
+        if (Mod::get()->getSavedValue<int>("yours.builtLength", 0) != wanted) return false;
         for (size_t i = 0; i < t.levels.size(); i++) {
             auto const& l = t.levels[i];
             bool done = gsm && gsm->hasCompletedOnlineLevel(l.id);
@@ -94,6 +90,8 @@ namespace {
     void finishYours(Trail trail, flows::Done done) {
         trail.title = "Your Trail";
         saved::storeYours(trail);
+        Mod::get()->setSavedValue<int>("yours.builtLength",
+            static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 30, 150)));
         flows::Outcome out;
         out.ok = true;
         out.trail = std::move(trail);

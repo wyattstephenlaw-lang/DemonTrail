@@ -151,13 +151,12 @@ class $modify(TrailCell, LevelCell) {
         // a small label and a small button, right above the View / Get It button
         auto text = fmt::format("#{}  {}", entry->index, ui::tierText(entry->level.rating));
         auto label = ui::fitLabel(text, "bigFont.fnt", 0.28f, 62.f);
-        label->setPosition({x, y + 40.f});
+        label->setPosition({x, y + 44.f});
         holder->addChild(label);
 
         // small on purpose: it must not crowd the View button or the stats next to it
-        auto spr = ButtonSprite::create("Startpos", 40, true, "goldFont.fnt", "GJ_button_04.png", 15.f, 0.27f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailCell::onTrailStartpos));
-        btn->setPosition({x, y + 27.f});
+        auto btn = ui::pillButton("Startpos", {52.f, 15.f}, {78, 96, 168}, this, menu_selector(TrailCell::onTrailStartpos), 0.3f);
+        btn->setPosition({x, y + 29.f});
         m_mainMenu->addChild(btn);
         btn->setID("trail-startpos"_spr);
     }

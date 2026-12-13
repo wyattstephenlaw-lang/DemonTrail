@@ -14,6 +14,14 @@ CCMenuItemSpriteExtra* textButton(
     char const* texture = "GJ_button_01.png", float scale = 0.7f, float height = 28.f
 );
 
+// A flat rounded button drawn by hand (black edge, coloured face, gold text), exactly `size` big,
+// so rows of them can never overlap. `color` is the face colour.
+CCMenuItemSpriteExtra* pillButton(char const* text, cocos2d::CCSize size, cocos2d::ccColor3B color,
+                                  cocos2d::CCObject* target, cocos2d::SEL_MenuHandler selector, float textScale = 0.5f);
+
+// Puts the given buttons in one row centred on (cx, y), `gap` apart (using their real sizes).
+void rowOf(std::vector<cocos2d::CCNode*> const& items, float cx, float y, float gap);
+
 // The green two-tone button used on GD's Create page: icon above, name below.
 // `iconFile` is one of this mod's icon images, e.g. "icon_trail.png".
 // `fit` shrinks the whole thing a little; `dropFraction` moves it down by that share of its height.

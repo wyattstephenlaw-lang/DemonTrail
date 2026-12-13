@@ -1076,21 +1076,24 @@ namespace {
             auto gear = ui::settingsButton(this, menu_selector(MapLayer::onSettings), 0.55f);
             gear->setPosition({W - 26.f, H - 24.f});
             side->addChild(gear);
-            float nextX = W - 26.f - 44.f;
-            auto listBtn = ui::textButton("List", 40, this, menu_selector(MapLayer::onList), "GJ_button_04.png", 0.6f, 24.f);
+            // pill buttons of an exact size, laid out from the right, so they never overlap
+            CCSize pill{46.f, 22.f};
+            float gap = 6.f;
+            float nextX = W - 26.f - 18.f - pill.width / 2.f;
+            auto listBtn = ui::pillButton("List", pill, {150, 150, 150}, this, menu_selector(MapLayer::onList), 0.5f);
             listBtn->setPosition({nextX, H - 24.f});
             side->addChild(listBtn);
-            nextX -= 52.f;
+            nextX -= pill.width + gap;
             if (!saved::contains(m_trail)) {
-                auto saveBtn = ui::textButton("Save", 40, this, menu_selector(MapLayer::onSave), "GJ_button_01.png", 0.6f, 24.f);
+                auto saveBtn = ui::pillButton("Save", pill, {110, 220, 50}, this, menu_selector(MapLayer::onSave), 0.5f);
                 saveBtn->setPosition({nextX, H - 24.f});
                 side->addChild(saveBtn);
                 m_saveBtn = saveBtn;
                 m_saveX = nextX;
-                nextX -= 52.f;
+                nextX -= pill.width + gap;
             }
             if (m_trail.title == "Your Trail") {
-                auto newBtn = ui::textButton("New", 40, this, menu_selector(MapLayer::onRebuild), "GJ_button_04.png", 0.6f, 24.f);
+                auto newBtn = ui::pillButton("New", pill, {150, 150, 150}, this, menu_selector(MapLayer::onRebuild), 0.5f);
                 newBtn->setPosition({nextX, H - 24.f});
                 side->addChild(newBtn);
             }
@@ -1256,9 +1259,9 @@ namespace {
             std::vector<Item> items = {{"Reroll", 0, "GJ_button_01.png"}, {"Easier", 1, "GJ_button_04.png"}, {"Harder", 2, "GJ_button_06.png"}};
             if (n > 3) items.push_back({"Skip", 3, "GJ_button_02.png"});
 
-            float bw = 50.f, gap = 4.f;
+            float bw = 56.f, bh = 22.f, gap = 6.f;
             float inner = bw * static_cast<float>(items.size()) + gap * static_cast<float>(items.size() - 1);
-            float w = std::max(inner + 18.f, 150.f), h = 56.f;
+            float w = std::max(inner + 20.f, 170.f), h = 62.f;
 
             auto bubble = CCNode::create();
             auto edge = CCScale9Sprite::create("square02b_001.png");
@@ -1281,10 +1284,11 @@ namespace {
             menu->setPosition({0.f, 0.f});
             bubble->addChild(menu, 3);
             float x = -inner / 2.f + bw / 2.f;
+            ccColor3B faces[4] = {{110, 220, 50}, {150, 150, 150}, {230, 70, 70}, {40, 220, 230}};
             for (auto const& it : items) {
-                auto btn = ui::textButton(it.text, static_cast<int>(bw), this, menu_selector(MapLayer::onOptionPick), it.sprite, 0.5f, 22.f);
+                auto btn = ui::pillButton(it.text, {bw, bh}, faces[it.action], this, menu_selector(MapLayer::onOptionPick), 0.45f);
                 btn->setTag(it.action);
-                btn->setPosition({x, -h / 2.f + 18.f});
+                btn->setPosition({x, -h / 2.f + 19.f});
                 menu->addChild(btn);
                 x += bw + gap;
             }

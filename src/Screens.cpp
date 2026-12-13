@@ -290,8 +290,8 @@ namespace {
             this->addChild(title, 2);
 
             // your tier is the point of it all: a big medal, the name of your rank, and how far you are from the next one
-            float cardW = std::min(480.f, size.width - 50.f), cardH = 86.f;
-            float cardY = size.height - 82.f;
+            float cardW = std::min(480.f, size.width - 50.f), cardH = 92.f;
+            float cardY = size.height - 88.f;
             float left = size.width / 2.f - cardW / 2.f;
             auto card = panel({cardW, cardH}, 150);
             card->setPosition({size.width / 2.f, cardY});
@@ -308,54 +308,54 @@ namespace {
             auto tag = CCLabelBMFont::create("YOUR TIER", "goldFont.fnt");
             tag->setAnchorPoint({0.f, 0.5f});
             tag->setScale(0.36f);
-            tag->setPosition({textX, cardY + 31.f});
+            tag->setPosition({textX, cardY + 33.f});
             this->addChild(tag, 2);
 
             m_rankName = CCLabelBMFont::create("", "bigFont.fnt");
             m_rankName->setAnchorPoint({0.f, 0.5f});
-            m_rankName->setPosition({textX, cardY + 13.f});
+            m_rankName->setPosition({textX, cardY + 15.f});
             this->addChild(m_rankName, 2);
 
             m_levelLine = CCLabelBMFont::create("", "chatFont.fnt");
             m_levelLine->setAnchorPoint({0.f, 0.5f});
             m_levelLine->setScale(0.7f);
             m_levelLine->setColor({225, 232, 245});
-            m_levelLine->setPosition({textX, cardY - 6.f});
+            m_levelLine->setPosition({textX, cardY - 5.f});
             this->addChild(m_levelLine, 2);
 
-            float barW = std::min(170.f, cardW - 100.f - 150.f);
+            float barW = std::min(150.f, cardW - 100.f - 170.f);
             m_rankBar = ui::makeBar(barW, {255, 200, 60});
-            m_rankBar.node->setPosition({textX, cardY - 29.f});
+            m_rankBar.node->setPosition({textX, cardY - 24.f});
             this->addChild(m_rankBar.node, 2);
 
             m_nextLine = CCLabelBMFont::create("", "goldFont.fnt");
             m_nextLine->setAnchorPoint({0.f, 0.5f});
-            m_nextLine->setScale(0.36f);
-            m_nextLine->setPosition({textX + barW + 8.f, cardY - 27.f});
+            m_nextLine->setScale(0.38f);
+            m_nextLine->setPosition({textX, cardY - 38.f});
             this->addChild(m_nextLine, 2);
 
             // the hardest level you have beaten, on the right of the card
-            float hardX = left + cardW - 142.f;
-            m_hardW = 128.f;
+            float hardX = left + cardW - 150.f;
+            m_hardW = 136.f;
             auto divider = CCDrawNode::create();
-            draw::poly(divider, {ccp(hardX - 10.f, cardY - 30.f), ccp(hardX - 9.f, cardY - 30.f), ccp(hardX - 9.f, cardY + 30.f), ccp(hardX - 10.f, cardY + 30.f)}, draw::col(255, 255, 255, 60));
+            draw::poly(divider, {ccp(hardX - 12.f, cardY - 34.f), ccp(hardX - 11.f, cardY - 34.f), ccp(hardX - 11.f, cardY + 34.f), ccp(hardX - 12.f, cardY + 34.f)}, draw::col(255, 255, 255, 60));
             this->addChild(divider, 2);
             auto hardTag = CCLabelBMFont::create("HARDEST CLEAR", "goldFont.fnt");
             hardTag->setAnchorPoint({0.f, 0.5f});
             hardTag->setScale(0.36f);
-            hardTag->setPosition({hardX, cardY + 31.f});
+            hardTag->setPosition({hardX, cardY + 33.f});
             this->addChild(hardTag, 2);
-            m_hardAt = ccp(hardX + 11.f, cardY - 18.f);
+            m_hardAt = ccp(hardX + 9.f, cardY - 8.f);
             m_hardDot = CCDrawNode::create();
             this->addChild(m_hardDot, 2);
             m_hardName = CCLabelBMFont::create("", "bigFont.fnt");
             m_hardName->setAnchorPoint({0.f, 0.5f});
-            m_hardName->setPosition({hardX, cardY + 8.f});
+            m_hardName->setPosition({hardX, cardY + 13.f});
             this->addChild(m_hardName, 2);
             m_hardTier = CCLabelBMFont::create("", "goldFont.fnt");
             m_hardTier->setAnchorPoint({0.f, 0.5f});
             m_hardTier->setScale(0.42f);
-            m_hardTier->setPosition({hardX + 28.f, cardY - 18.f});
+            m_hardTier->setPosition({hardX + 24.f, cardY - 8.f});
             this->addChild(m_hardTier, 2);
 
             // five tiles in a row, each with a line saying what it does
@@ -375,7 +375,7 @@ namespace {
             };
             float total = 5.f * tile.width + 4.f * gap;
             float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
-            float y = size.height / 2.f - 52.f;
+            float y = size.height / 2.f - 58.f;
             for (int i = 0; i < 5; i++) {
                 float x = x0 + static_cast<float>(i) * (tile.width + gap);
                 auto node = ui::greenButton(defs[i].name, defs[i].icon, tile);
@@ -389,7 +389,7 @@ namespace {
             }
 
             auto version = CCLabelBMFont::create(
-                fmt::format("Level Trails v{}", Mod::get()->getVersion().toVString()).c_str(), "chatFont.fnt");
+                "Level Trails 1.1.0 TEST", "chatFont.fnt");
             version->setScale(0.55f);
             version->setOpacity(150);
             version->setPosition({size.width / 2.f, 10.f});
@@ -947,14 +947,14 @@ namespace {
                 frac->setPosition({left + 204.f, y - 14.f});
                 m_rows->addChild(frac, 2);
 
-                auto open = ui::textButton("Open", 50, this, menu_selector(SavedLayer::onOpen), "GJ_button_01.png", 0.6f, 26.f);
+                auto open = ui::pillButton("Open", {46.f, 22.f}, {110, 220, 50}, this, menu_selector(SavedLayer::onOpen), 0.5f);
                 open->setTag(index);
-                open->setPosition({left + cardW - 118.f, y});
+                open->setPosition({left + cardW - 109.f, y});
                 menu->addChild(open);
 
-                auto share = ui::textButton("Share", 50, this, menu_selector(SavedLayer::onShare), "GJ_button_02.png", 0.6f, 26.f);
+                auto share = ui::pillButton("Share", {46.f, 22.f}, {40, 220, 230}, this, menu_selector(SavedLayer::onShare), 0.5f);
                 share->setTag(index);
-                share->setPosition({left + cardW - 64.f, y});
+                share->setPosition({left + cardW - 57.f, y});
                 menu->addChild(share);
 
                 auto trash = CCSprite::createWithSpriteFrameName("GJ_deleteBtn_001.png");
