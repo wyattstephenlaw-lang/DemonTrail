@@ -5,11 +5,13 @@
 #include "Saved.hpp"
 #include "Sheet.hpp"
 #include "Types.hpp"
+#include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <memory>
+#include <set>
 
 using namespace geode::prelude;
 
@@ -51,21 +53,46 @@ void flows::saveLength(int length) {
 namespace {
     constexpr int kYourLength = 30;
 
+    // Your Trail warms up first: it starts in the middle of the rank below yours
+    // (a Medium Demon starts on an Easy Demon).
+    double startFor(double skillNow) {
+        if (skillNow <= 0.0) return levelscale::kLowest;
+        int rank = ui::rankIndex(skillNow);
+        if (rank <= 0) return levelscale::kLowest;
+        double lo = ui::rankFrom(rank - 1), hi = ui::rankFrom(rank);
+        return std::max(levelscale::kLowest, lo + 0.3 * (hi - lo));
+    }
+
     // Is a kept "Your Trail" still worth climbing?
     bool stillGood(Trail const& t, double skillNow) {
         if (t.levels.size() < 5) return false;
         auto gsm = GameStatsManager::sharedState();
-        for (auto const& l : t.levels) {
+        for (size_t i = 0; i < t.levels.size(); i++) {
+            auto const& l = t.levels[i];
             bool done = gsm && gsm->hasCompletedOnlineLevel(l.id);
             if (done) continue;
             // the first level you haven't beaten: is it still a sensible next step?
-            return levelscale::stretch(l.rating) >= levelscale::stretch(skillNow) - 2.0;
+            double z = levelscale::stretch(l.rating);
+            if (z < levelscale::stretch(startFor(skillNow)) - 2.0) return false;
+            // a trail you haven't started that opens far above your level gets replaced
+            if (i == 0 && z > levelscale::stretch(std::max(skillNow, levelscale::kLowest)) + 1.0) return false;
+            return true;
         }
         return false; // everything is beaten: time for a new one
     }
 
+    // forget the levels you unlocked by clicking, for the levels of a trail that is being replaced
+    void forgetUnlocks(Trail const& old) {
+        auto list = Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks");
+        std::erase_if(list, [&](int id) {
+            return std::any_of(old.levels.begin(), old.levels.end(), [&](TrailLevel const& l) { return l.id == id; });
+        });
+        Mod::get()->setSavedValue<std::vector<int>>("forced-unlocks", list);
+    }
+
     void finishYours(Trail trail, flows::Done done) {
         trail.title = "Your Trail";
+        if (auto old = saved::loadYours()) forgetUnlocks(*old);
         saved::storeYours(trail);
         flows::Outcome out;
         out.ok = true;
@@ -86,10 +113,20 @@ void flows::yourTrail(Done done, bool fresh) {
         }
     }
 
-    // new players begin at the bottom (2 stars); everyone else at their own level
-    double from = s > 0.0 ? s : levelscale::kLowest;
+    std::set<int> avoidIds;
+    // a new trail replaces the old one completely: none of its levels come back,
+    // and the levels you unlocked by clicking are locked again
+    if (auto old = saved::loadYours()) {
+        std::vector<int> ids;
+        for (auto const& l : old->levels) ids.push_back(l.id);
+        avoidIds.insert(ids.begin(), ids.end());
+        builder::avoidNext(std::move(ids));
+    }
 
-    sheet::load([from, done = std::move(done)](sheet::Result result) mutable {
+    // new players begin at the bottom (2 stars); everyone else a rank below their own
+    double from = startFor(s);
+
+    sheet::load([from, avoidIds, done = std::move(done)](sheet::Result result) mutable {
         if (!result.table) {
             done(failure(result.error));
             return;
@@ -104,7 +141,7 @@ void flows::yourTrail(Done done, bool fresh) {
         for (size_t i = 0; i < keep; i++) ids.push_back(top[i].second);
         auto table = result.table;
 
-        gdfetch::run(ids, [from, ids, table, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
+        gdfetch::run(ids, [from, ids, table, avoidIds, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
             std::optional<TrailLevel> summit;
             if (ok) {
                 // best first: the hardest one that is a classic, single-player demon
@@ -114,7 +151,7 @@ void flows::yourTrail(Done done, bool fresh) {
                 });
                 for (int id : byTier) {
                     auto it = info.find(id);
-                    if (it == info.end()) continue;
+                    if (it == info.end() || avoidIds.contains(id)) continue;
                     auto const& g = it->second;
                     if (!g.demon || g.platformer || g.twoPlayer) continue;
                     TrailLevel t;

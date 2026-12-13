@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace builder {
 
@@ -15,6 +16,9 @@ using TrailCallback = std::function<void(bool ok, Trail trail, std::string error
 // With a target, the ladder is `count - 1` steps that end with the target.
 // Without one, it is `count` steps spread across the whole range.
 // Levels you have already beaten are skipped when others are available.
+// Level ids the NEXT ladder() call must not use (it forgets them after that call).
+void avoidNext(std::vector<int> ids);
+
 void ladder(double from, double to, int count, std::optional<TrailLevel> target,
             std::string title, TrailCallback callback);
 

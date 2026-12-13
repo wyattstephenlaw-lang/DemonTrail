@@ -18,6 +18,7 @@ namespace {
         std::vector<std::vector<int>> candidates; // demon slots only (empty for star slots), best first
         std::vector<int> starPick;                // star slots only: index into `pool`, or -1
         std::optional<TrailLevel> target;
+        std::set<int> avoid;                      // levels this trail must not use
         std::string title;
         builder::TrailCallback callback;
     };
@@ -68,7 +69,7 @@ namespace {
     }
 
     void assemble(std::shared_ptr<BuildState> st, gdfetch::Result const& info) {
-        std::set<int> used;
+        std::set<int> used = st->avoid;
         if (st->target) used.insert(st->target->id);
 
         Trail trail;
@@ -119,7 +120,7 @@ namespace {
 
     // last step: pick the demons (asking GD about them) and put the trail together
     void finishWithDemons(std::shared_ptr<BuildState> st) {
-        std::set<int> skip;
+        std::set<int> skip = st->avoid;
         if (st->target) skip.insert(st->target->id);
         std::vector<int> ask;
         // long trails look at fewer candidates per slot, so loading stays quick
@@ -174,9 +175,23 @@ namespace {
     }
 }
 
+namespace {
+    std::set<int>& pendingAvoid() {
+        static std::set<int> ids;
+        return ids;
+    }
+}
+
+void builder::avoidNext(std::vector<int> ids) {
+    pendingAvoid().clear();
+    pendingAvoid().insert(ids.begin(), ids.end());
+}
+
 void builder::ladder(double from, double to, int count, std::optional<TrailLevel> target,
                      std::string title, TrailCallback callback) {
     auto st = std::make_shared<BuildState>();
+    st->avoid = std::move(pendingAvoid());
+    pendingAvoid().clear();
     st->target = target;
     st->title = std::move(title);
     st->callback = std::move(callback);
@@ -216,7 +231,7 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
             return;
         }
         st->pool = std::move(pool);
-        std::set<int> used;
+        std::set<int> used = st->avoid;
         if (st->target) used.insert(st->target->id);
         for (size_t i = 0; i < st->wanted.size(); i++) {
             if (levelscale::isDemon(st->wanted[i])) continue;

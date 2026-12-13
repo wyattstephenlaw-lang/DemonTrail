@@ -1,3 +1,13 @@
+# v1.4.1
+
+- The Trail page is now just GD's dark blue background with simple blue mountains (no glowing path)
+- The Ranks tile is now the **Rank** tile: your rank on the ladder, what the next rank needs, how many levels of what difficulty would get you there, and your hardest levels. The friends and top-player boards are gone
+- Fixed the "3" on the podium icon sitting too low
+- Your Trail now starts a rank below yours (a Medium Demon starts on an Easy Demon) instead of right at your level, and a trail you haven't started that opens far above your level is replaced
+- Making a **New** Your Trail now replaces every level (none of the old ones come back, and the summit changes too), and the levels you unlocked by clicking are locked again. The warning says so. Levels you beat in GD stay beaten
+- Unlocking a level by clicking it three times now unlocks every level before it too
+- The little player figure on the mountain is gone
+
 # v1.4.0
 
 - New **Ranks** tile on the Trail page: a rank ladder (Beginner up to Legend) with your rank marked and what the next one needs, your 10 hardest beaten levels, and two leaderboards from Geometry Dash itself: your friends and the top players, ranked by demons beaten (you are highlighted)

@@ -5,7 +5,6 @@
 #include "Saved.hpp"
 #include "Scan.hpp"
 #include "Scenery.hpp"
-#include "Timer.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <algorithm>
@@ -199,10 +198,9 @@ namespace {
 
     // ================================================================ main menu of the mod
 
-    // The main trail page: GD's dark background, with a mountain in the dark and a glowing trail
-    // winding up it to a flag.
+    // The main trail page: GD's dark background with simple blue mountains.
     void paintHubScene(CCLayer* layer, CCSize size) {
-        float W = size.width, cx = W / 2.f;
+        float W = size.width;
         ui::addFrame(layer);
 
         // a few twinkling stars
@@ -247,76 +245,6 @@ namespace {
         };
         fill(farPeaks, 1.1f, draw::col(22, 46, 104), draw::col(86, 136, 226, 170), -8);
         fill(nearPeaks, 1.0f, draw::col(12, 28, 70), draw::col(52, 96, 190, 150), -7);
-
-        // the trail: switchbacks climbing the tall middle mountain
-        std::vector<CCPoint> way;
-        int steps = 13;
-        for (int i = 0; i <= steps; i++) {
-            float t = static_cast<float>(i) / static_cast<float>(steps);
-            float y = 36.f + (peakY - 42.f) * t;
-            float half = std::max(0.f, (peakY - y) / 1.1f) * 0.6f;
-            float x = i == steps ? cx : cx + ((i % 2 == 0) ? -half : half);
-            way.push_back(ccp(x, i == steps ? peakY - 4.f : y));
-        }
-        auto path = CCDrawNode::create();
-        layer->addChild(path, -6);
-        draw::strokeLine(path, way, 2.6f, draw::col(0, 0, 0, 200), true);
-        draw::strokeLine(path, way, 1.5f, draw::col(255, 208, 70), true);
-        // a soft glow along it
-        for (size_t i = 1; i < way.size(); i++) {
-            for (int k = 0; k < 3; k++) {
-                float u = static_cast<float>(k) / 3.f;
-                CCPoint p = ccp(way[i - 1].x + (way[i].x - way[i - 1].x) * u, way[i - 1].y + (way[i].y - way[i - 1].y) * u);
-                auto glow = CCSprite::create("fx_glow.png"_spr);
-                if (!glow) continue;
-                glow->setPosition(p);
-                glow->setScale(0.34f);
-                glow->setColor({255, 200, 80});
-                glow->setOpacity(70);
-                glow->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
-                layer->addChild(glow, -6);
-            }
-        }
-        // a stop for every other turn, coloured from easy (blue) up to demon (purple)
-        auto dots = CCDrawNode::create();
-        layer->addChild(dots, -5);
-        for (int i = 1; i < steps; i += 2) {
-            float t = static_cast<float>(i) / static_cast<float>(steps);
-            auto c = ui::tierColor(2.0 + 47.0 * t);
-            draw::disc(dots, way[i], 6.2f, draw::col(0, 0, 0), 20);
-            draw::disc(dots, way[i], 4.6f, draw::col3(c), 20);
-            draw::blob(dots, ccp(way[i].x - 1.4f, way[i].y + 2.f), 1.8f, 0.9f, draw::col(255, 255, 255, 140), 10);
-        }
-        // a light that keeps climbing the trail
-        if (auto runner = CCSprite::create("fx_glow.png"_spr)) {
-            runner->setScale(0.5f);
-            runner->setColor({255, 244, 170});
-            runner->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
-            runner->setPosition(way.front());
-            layer->addChild(runner, -4);
-            auto moves = CCArray::create();
-            for (size_t i = 1; i < way.size(); i++) moves->addObject(CCMoveTo::create(0.5f, way[i]));
-            moves->addObject(CCFadeTo::create(0.3f, 0));
-            moves->addObject(CCPlace::create(way.front()));
-            moves->addObject(CCFadeTo::create(0.f, 255));
-            moves->addObject(CCDelayTime::create(1.2f));
-            runner->runAction(CCRepeatForever::create(CCSequence::create(moves)));
-        }
-        // the flag on top
-        auto flag = CCDrawNode::create();
-        draw::seg(flag, ccp(cx, peakY - 4.f), ccp(cx, peakY + 26.f), 1.6f, draw::col(0, 0, 0));
-        draw::seg(flag, ccp(cx, peakY - 4.f), ccp(cx, peakY + 26.f), 0.8f, draw::col(255, 255, 255));
-        draw::poly(flag, {ccp(cx - 1.f, peakY + 25.5f), ccp(cx + 20.f, peakY + 19.f), ccp(cx - 1.f, peakY + 12.f)}, draw::col(0, 0, 0));
-        draw::poly(flag, {ccp(cx + 0.5f, peakY + 24.5f), ccp(cx + 17.f, peakY + 19.f), ccp(cx + 0.5f, peakY + 13.5f)}, draw::col(236, 52, 52));
-        layer->addChild(flag, -4);
-        if (auto glow = CCSprite::create("fx_glow.png"_spr)) {
-            glow->setPosition({cx, peakY + 6.f});
-            glow->setScale(1.6f);
-            glow->setColor({255, 220, 130});
-            glow->setOpacity(60);
-            glow->setBlendFunc({GL_SRC_ALPHA, GL_ONE});
-            layer->addChild(glow, -5);
-        }
     }
 
     class HubLayer : public CCLayer {
@@ -360,7 +288,7 @@ namespace {
                 {"Custom Trail", "icon_custom.png", menu_selector(HubLayer::onCustom)},
                 {"Saved Trails", "icon_saved.png", menu_selector(HubLayer::onSaved)},
                 {"Stats", "icon_stats.png", menu_selector(HubLayer::onStats)},
-                {"Ranks", "icon_ranks.png", menu_selector(HubLayer::onRanks)},
+                {"Rank", "icon_ranks.png", menu_selector(HubLayer::onRanks)},
             };
             float total = 5.f * tile.width + 4.f * gap;
             float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
@@ -1113,77 +1041,10 @@ namespace {
         void keyBackClicked() override { ui::popLayer(); }
     };
 
-    // ================================================================ ranks and leaderboards
-
-    struct BoardRow {
-        std::string name;
-        int demons = 0;
-        int stars = 0;
-        bool me = false;
-    };
-
-    // Asks GD's own servers for a leaderboard (friends, or the top players), ranked by demons.
-    class BoardLoader : public CCObject, public LeaderboardManagerDelegate {
-    public:
-        std::function<void(bool, std::vector<BoardRow>)> m_cb;
-        LeaderboardManagerDelegate* m_previous = nullptr;
-        bool m_attached = false;
-
-        ~BoardLoader() override { this->detach(); }
-
-        void detach() {
-            if (!m_attached) return;
-            m_attached = false;
-            auto glm = GameLevelManager::sharedState();
-            if (glm && glm->m_leaderboardManagerDelegate == this) glm->m_leaderboardManagerDelegate = m_previous;
-        }
-
-        void load(LeaderboardType type, std::function<void(bool, std::vector<BoardRow>)> cb) {
-            m_cb = std::move(cb);
-            auto glm = GameLevelManager::sharedState();
-            if (!m_attached) {
-                m_previous = glm->m_leaderboardManagerDelegate;
-                m_attached = true;
-            }
-            glm->m_leaderboardManagerDelegate = this;
-            glm->getLeaderboardScores(type, LeaderboardStat::Demons);
-        }
-
-        void fire(bool ok, std::vector<BoardRow> rows) {
-            this->detach();
-            auto cb = std::move(m_cb);
-            m_cb = nullptr;
-            if (cb) cb(ok, std::move(rows));
-        }
-
-        void loadLeaderboardFinished(CCArray* scores, char const*) override {
-            std::vector<BoardRow> rows;
-            if (scores) {
-                for (auto score : CCArrayExt<GJUserScore*>(scores)) {
-                    BoardRow row;
-                    row.name = std::string(score->m_userName);
-                    row.demons = score->m_demons;
-                    row.stars = score->m_stars;
-                    row.me = score->isCurrentUser();
-                    rows.push_back(std::move(row));
-                }
-            }
-            this->fire(true, std::move(rows));
-        }
-        void loadLeaderboardFailed(char const*) override { this->fire(false, {}); }
-    };
+    // ================================================================ rank
 
     class RanksLayer : public CCLayer {
     protected:
-        int m_tab = 0;
-        int m_page = 0;
-        CCNode* m_tabs = nullptr;
-        CCNode* m_content = nullptr;
-        Ref<BoardLoader> m_loader;
-        std::vector<BoardRow> m_rows[2];
-        int m_state[2] = {0, 0}; // 0 not asked yet, 1 loading, 2 loaded, 3 failed
-        static constexpr int kPerPage = 8;
-
         bool init() override {
             if (!CCLayer::init()) return false;
             this->setKeypadEnabled(true);
@@ -1191,63 +1052,46 @@ namespace {
             ui::addFrame(this);
             ui::addBackButton(this, menu_selector(RanksLayer::onBack));
 
-            auto title = CCLabelBMFont::create("Ranks", "bigFont.fnt");
+            auto title = CCLabelBMFont::create("Your Rank", "bigFont.fnt");
             title->setScale(0.85f);
             title->setPosition({size.width / 2.f, size.height - 26.f});
             this->addChild(title, 3);
 
-            this->rebuild();
+            this->build();
             return true;
         }
 
-        static std::string myRankText() {
-            auto sk = skill::compute(scan::beatenLevels());
-            double level = skill::effective(sk);
-            if (level <= 0.0) return "Beginner";
-            return fmt::format("{} ({})", ui::tierName(level), ui::tierText(level));
-        }
-
-        void rebuild() {
-            if (m_tabs) m_tabs->removeFromParent();
-            if (m_content) m_content->removeFromParent();
-            auto size = CCDirector::get()->getWinSize();
-
-            m_tabs = CCMenu::create();
-            m_tabs->setPosition({0.f, 0.f});
-            this->addChild(m_tabs, 4);
-            char const* names[3] = {"My Rank", "Friends", "Top Demons"};
-            for (int i = 0; i < 3; i++) {
-                auto btn = ui::textButton(names[i], 100, this, menu_selector(RanksLayer::onTab),
-                    i == m_tab ? "GJ_button_01.png" : "GJ_button_04.png", 0.55f, 24.f);
-                btn->setTag(i);
-                btn->setPosition({size.width / 2.f + (i - 1) * 108.f, size.height - 54.f});
-                m_tabs->addChild(btn);
+        // how many more levels, each at `rating`, you would need to reach `goal` (0 if it can't be told)
+        static int levelsNeeded(std::vector<scan::Beaten> beaten, double rating, double goal) {
+            for (int extra = 1; extra <= 12; extra++) {
+                scan::Beaten fake;
+                fake.id = -extra;
+                fake.rating = rating;
+                beaten.push_back(fake);
+                if (skill::compute(beaten).rating >= goal) return extra;
             }
-
-            m_content = CCNode::create();
-            this->addChild(m_content, 2);
-            if (m_tab == 0) this->buildMine();
-            else this->buildBoard(m_tab - 1);
+            return 0;
         }
 
-        void buildMine() {
+        void build() {
             auto size = CCDirector::get()->getWinSize();
-            auto sk = skill::compute(scan::beatenLevels());
+            auto beaten = scan::beatenLevels();
+            auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
             int mine = level > 0.0 ? ui::rankIndex(level) : 0;
             int count = ui::rankCount();
 
-            float panelH = 214.f, cy = size.height / 2.f - 30.f;
+            float panelH = 232.f, cy = size.height / 2.f - 22.f;
             float leftW = 188.f, rightW = 290.f, gap = 8.f;
             float x0 = (size.width - (leftW + gap + rightW)) / 2.f;
             float lx = x0 + leftW / 2.f, rx = x0 + leftW + gap + rightW / 2.f;
 
             auto left = panel({leftW, panelH});
             left->setPosition({lx, cy});
-            m_content->addChild(left, 0);
+            this->addChild(left, 0);
             auto right = panel({rightW, panelH});
             right->setPosition({rx, cy});
-            m_content->addChild(right, 0);
+            this->addChild(right, 0);
 
             // the ladder, with the top rank at the top
             float rowH = (panelH - 12.f) / static_cast<float>(count);
@@ -1260,192 +1104,101 @@ namespace {
                     auto band = CCDrawNode::create();
                     draw::poly(band, {ccp(lx - leftW / 2.f + 5.f, y - rowH / 2.f + 0.5f), ccp(lx + leftW / 2.f - 5.f, y - rowH / 2.f + 0.5f),
                         ccp(lx + leftW / 2.f - 5.f, y + rowH / 2.f - 0.5f), ccp(lx - leftW / 2.f + 5.f, y + rowH / 2.f - 0.5f)},
-                        draw::col3(tint, 0.f, 0.35f));
-                    m_content->addChild(band, 1);
+                        draw::col(255, 214, 70, 80));
+                    this->addChild(band, 1);
                 }
                 auto chip = CCDrawNode::create();
                 draw::disc(chip, ccp(lx - leftW / 2.f + 16.f, y), 4.2f, draw::col(0, 0, 0), 14);
                 draw::disc(chip, ccp(lx - leftW / 2.f + 16.f, y), 3.1f, draw::col3(tint), 14);
-                m_content->addChild(chip, 2);
+                this->addChild(chip, 2);
                 auto name = CCLabelBMFont::create(ui::rankName(rank).c_str(), here ? "bigFont.fnt" : "goldFont.fnt");
                 name->setScale(here ? 0.3f : 0.34f);
                 name->setAnchorPoint({0.f, 0.5f});
                 name->setPosition({lx - leftW / 2.f + 26.f, y});
                 if (!here && rank > mine) name->setOpacity(130);
-                m_content->addChild(name, 2);
+                this->addChild(name, 2);
                 if (here) {
                     auto you = CCLabelBMFont::create("YOU", "bigFont.fnt");
                     you->setScale(0.28f);
                     you->setColor({255, 232, 90});
                     you->setAnchorPoint({1.f, 0.5f});
                     you->setPosition({lx + leftW / 2.f - 10.f, y});
-                    m_content->addChild(you, 2);
+                    this->addChild(you, 2);
                 }
             }
 
-            // your rank and what is next
-            auto head = ui::fitLabel(myRankText(), "bigFont.fnt", 0.5f, rightW - 24.f);
-            head->setPosition({rx, cy + panelH / 2.f - 20.f});
-            m_content->addChild(head, 2);
-            std::string next;
-            if (level <= 0.0) next = "Beat a rated level to get your first rank";
-            else if (mine + 1 < count) next = fmt::format("Next: {} (reach {})", ui::rankName(mine + 1), ui::tierShort(ui::rankFrom(mine + 1)));
-            else next = "You are at the very top. Legend!";
-            auto nextLabel = ui::fitLabel(next, "chatFont.fnt", 0.8f, rightW - 24.f);
-            nextLabel->setColor({210, 210, 210});
-            nextLabel->setPosition({rx, cy + panelH / 2.f - 40.f});
-            m_content->addChild(nextLabel, 2);
+            // your rank
+            float top = cy + panelH / 2.f;
+            std::string rankText = level > 0.0 ? ui::rankName(mine) : std::string("Beginner");
+            auto head = ui::fitLabel(rankText, "bigFont.fnt", 0.6f, rightW - 24.f);
+            if (level > 0.0) head->setColor(ui::tierColor(level));
+            head->setPosition({rx, top - 20.f});
+            this->addChild(head, 2);
+            if (level > 0.0) {
+                auto sub = ui::fitLabel(fmt::format("Your level: {}", ui::tierText(level)), "chatFont.fnt", 0.8f, rightW - 24.f);
+                sub->setColor({210, 210, 210});
+                sub->setPosition({rx, top - 40.f});
+                this->addChild(sub, 2);
+            }
 
-            auto board = CCLabelBMFont::create("YOUR HARDEST LEVELS", "goldFont.fnt");
-            board->setScale(0.45f);
-            board->setPosition({rx, cy + panelH / 2.f - 60.f});
-            m_content->addChild(board, 2);
+            // ways to improve
+            auto how = CCLabelBMFont::create("HOW TO RANK UP", "goldFont.fnt");
+            how->setScale(0.45f);
+            how->setPosition({rx, top - 60.f});
+            this->addChild(how, 2);
 
-            auto beaten = scan::beatenLevels();
+            std::vector<std::string> tips;
+            if (level <= 0.0) {
+                tips.push_back("Beat any rated level in GD to get your first rank.");
+                tips.push_back("Press Your Trail to get a path of levels to climb.");
+            } else if (mine + 1 >= count) {
+                tips.push_back("You are at the very top. Legend!");
+            } else {
+                double goal = ui::rankFrom(mine + 1);
+                double aim = goal + 1.0;
+                int need = levelsNeeded(beaten, aim, goal);
+                tips.push_back(fmt::format("Next rank: {} (reach {}).", ui::rankName(mine + 1), ui::tierShort(goal)));
+                if (need > 0) {
+                    tips.push_back(fmt::format("Beat about {} level{} around {} to get there.", need, need == 1 ? "" : "s", ui::tierShort(aim)));
+                } else {
+                    tips.push_back(fmt::format("Beat some harder levels, around {} and up.", ui::tierShort(aim)));
+                }
+                tips.push_back("Easier levels won't pull your rank down. Only your hardest ones count.");
+                tips.push_back("Press Your Trail for levels picked just for you.");
+            }
+            float y = top - 78.f;
+            for (auto const& line : tips) {
+                auto label = CCLabelBMFont::create(line.c_str(), "chatFont.fnt");
+                label->setScale(0.8f);
+                label->setWidthLimited(rightW - 28.f);
+                label->setAnchorPoint({0.5f, 0.5f});
+                label->setPosition({rx, y});
+                this->addChild(label, 2);
+                y -= 17.f;
+            }
+
+            // what counts right now
+            auto hard = CCLabelBMFont::create("YOUR HARDEST LEVELS", "goldFont.fnt");
+            hard->setScale(0.4f);
+            hard->setPosition({rx, y - 6.f});
+            this->addChild(hard, 2);
             std::sort(beaten.begin(), beaten.end(), [](scan::Beaten const& a, scan::Beaten const& b) { return a.rating > b.rating; });
-            int shown = static_cast<int>(std::min<size_t>(beaten.size(), 8));
+            int shown = static_cast<int>(std::min<size_t>(beaten.size(), 3));
+            y -= 22.f;
             for (int i = 0; i < shown; i++) {
-                float y = cy + panelH / 2.f - 78.f - static_cast<float>(i) * 16.f;
-                auto num = CCLabelBMFont::create(fmt::format("{}.", i + 1).c_str(), "goldFont.fnt");
-                num->setScale(0.34f);
-                num->setAnchorPoint({1.f, 0.5f});
-                num->setPosition({rx - rightW / 2.f + 26.f, y});
-                m_content->addChild(num, 2);
                 auto name = ui::fitLabel(beaten[i].name.empty() ? fmt::format("Level {}", beaten[i].id) : beaten[i].name,
                     "bigFont.fnt", 0.3f, 150.f);
                 name->setAnchorPoint({0.f, 0.5f});
-                name->setPosition({rx - rightW / 2.f + 32.f, y});
-                m_content->addChild(name, 2);
+                name->setPosition({rx - rightW / 2.f + 16.f, y});
+                this->addChild(name, 2);
                 auto rate = CCLabelBMFont::create(ui::tierShort(beaten[i].rating).c_str(), "goldFont.fnt");
                 rate->setScale(0.34f);
                 rate->setColor(ui::tierColor(beaten[i].rating));
                 rate->setAnchorPoint({1.f, 0.5f});
-                rate->setPosition({rx + rightW / 2.f - 12.f, y});
-                m_content->addChild(rate, 2);
+                rate->setPosition({rx + rightW / 2.f - 14.f, y});
+                this->addChild(rate, 2);
+                y -= 15.f;
             }
-            if (shown == 0) {
-                auto none = ui::fitLabel("No rated levels found yet", "chatFont.fnt", 0.8f, rightW - 24.f);
-                none->setPosition({rx, cy - 10.f});
-                m_content->addChild(none, 2);
-            }
-        }
-
-        void buildBoard(int which) {
-            auto size = CCDirector::get()->getWinSize();
-            float panelH = 214.f, panelW = std::min(size.width - 40.f, 470.f), cy = size.height / 2.f - 30.f, cx = size.width / 2.f;
-            auto back = panel({panelW, panelH});
-            back->setPosition({cx, cy});
-            m_content->addChild(back, 0);
-
-            auto sub = ui::fitLabel(which == 0 ? "Your GD friends, ranked by demons beaten" : "GD's top players, ranked by demons beaten",
-                "chatFont.fnt", 0.8f, panelW - 20.f);
-            sub->setColor({210, 210, 210});
-            sub->setPosition({cx, cy + panelH / 2.f - 14.f});
-            m_content->addChild(sub, 2);
-
-            if (m_state[which] == 0) {
-                m_state[which] = 1;
-                this->loadBoard(which);
-            }
-            if (m_state[which] == 1 || m_state[which] == 3 || m_rows[which].empty()) {
-                std::string msg = m_state[which] == 1 ? "Loading..."
-                    : (m_state[which] == 3 ? "Couldn't load it. Are you logged in to a GD account?"
-                        : (which == 0 ? "No friends to show yet. Add friends in GD and they will appear here." : "Nothing to show."));
-                auto label = ui::fitLabel(msg, "bigFont.fnt", 0.4f, panelW - 40.f);
-                label->setPosition({cx, cy});
-                m_content->addChild(label, 2);
-                if (m_state[which] == 3) {
-                    auto menu = CCMenu::create();
-                    menu->setPosition({0.f, 0.f});
-                    auto retry = ui::textButton("Try again", 90, this, menu_selector(RanksLayer::onRetry), "GJ_button_01.png", 0.55f, 24.f);
-                    retry->setPosition({cx, cy - 34.f});
-                    menu->addChild(retry);
-                    m_content->addChild(menu, 3);
-                }
-                return;
-            }
-
-            auto& rows = m_rows[which];
-            int pages = std::max(1, (static_cast<int>(rows.size()) + kPerPage - 1) / kPerPage);
-            m_page = std::clamp(m_page, 0, pages - 1);
-            int first = m_page * kPerPage;
-            float left = cx - panelW / 2.f;
-            for (int i = 0; i < kPerPage && first + i < static_cast<int>(rows.size()); i++) {
-                auto const& row = rows[first + i];
-                float y = cy + panelH / 2.f - 34.f - static_cast<float>(i) * 20.f;
-                if (row.me) {
-                    auto band = CCDrawNode::create();
-                    draw::poly(band, {ccp(left + 6.f, y - 9.f), ccp(left + panelW - 6.f, y - 9.f), ccp(left + panelW - 6.f, y + 9.f), ccp(left + 6.f, y + 9.f)},
-                        draw::col(255, 214, 70, 70));
-                    m_content->addChild(band, 1);
-                }
-                auto rank = CCLabelBMFont::create(fmt::format("#{}", first + i + 1).c_str(), "goldFont.fnt");
-                rank->setScale(0.42f);
-                rank->setAnchorPoint({1.f, 0.5f});
-                rank->setPosition({left + 40.f, y});
-                m_content->addChild(rank, 2);
-                auto name = ui::fitLabel(row.name, "bigFont.fnt", 0.4f, 190.f);
-                name->setAnchorPoint({0.f, 0.5f});
-                name->setPosition({left + 50.f, y});
-                if (row.me) name->setColor({255, 232, 90});
-                m_content->addChild(name, 2);
-                auto demons = CCLabelBMFont::create(fmt::format("{} demons", row.demons).c_str(), "goldFont.fnt");
-                demons->setScale(0.4f);
-                demons->setAnchorPoint({1.f, 0.5f});
-                demons->setPosition({left + panelW - 100.f, y});
-                m_content->addChild(demons, 2);
-                auto stars = CCLabelBMFont::create(fmt::format("{} stars", row.stars).c_str(), "chatFont.fnt");
-                stars->setScale(0.85f);
-                stars->setAnchorPoint({1.f, 0.5f});
-                stars->setPosition({left + panelW - 14.f, y});
-                stars->setColor({230, 230, 230});
-                m_content->addChild(stars, 2);
-            }
-            if (pages > 1) {
-                auto menu = CCMenu::create();
-                menu->setPosition({0.f, 0.f});
-                auto prevSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-                auto nextSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-                nextSpr->setFlipX(true);
-                auto prev = CCMenuItemSpriteExtra::create(prevSpr, this, menu_selector(RanksLayer::onPrev));
-                auto next = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(RanksLayer::onNext));
-                prev->setPosition({left - 18.f, cy});
-                next->setPosition({left + panelW + 18.f, cy});
-                menu->addChild(prev);
-                menu->addChild(next);
-                m_content->addChild(menu, 3);
-                auto pageLabel = CCLabelBMFont::create(fmt::format("Page {} of {}", m_page + 1, pages).c_str(), "goldFont.fnt");
-                pageLabel->setScale(0.4f);
-                pageLabel->setPosition({cx, cy - panelH / 2.f + 10.f});
-                m_content->addChild(pageLabel, 2);
-            }
-        }
-
-        void loadBoard(int which) {
-            if (!m_loader) {
-                auto created = new BoardLoader();
-                created->autorelease();
-                m_loader = created;
-            }
-            Ref<RanksLayer> self = this;
-            m_loader->load(which == 0 ? LeaderboardType::Friends : LeaderboardType::Top100,
-                [self, which](bool ok, std::vector<BoardRow> rows) {
-                    if (!self->getParent()) return;
-                    if (ok) {
-                        self->m_rows[which] = std::move(rows);
-                        self->m_state[which] = 2;
-                    } else {
-                        self->m_state[which] = 3;
-                    }
-                    if (self->m_tab == which + 1) self->rebuild();
-                });
-            // if GD never answers, don't leave "Loading..." up for ever
-            timer::after(20.f, [self, which]() {
-                if (self->getParent() && self->m_state[which] == 1) {
-                    self->m_state[which] = 3;
-                    if (self->m_tab == which + 1) self->rebuild();
-                }
-            });
         }
 
     public:
@@ -1459,21 +1212,6 @@ namespace {
             return nullptr;
         }
 
-        void onTab(CCObject* sender) {
-            int tab = static_cast<CCNode*>(sender)->getTag();
-            if (tab == m_tab) return;
-            m_tab = tab;
-            m_page = 0;
-            this->rebuild();
-        }
-        void onRetry(CCObject*) {
-            int which = m_tab - 1;
-            if (which < 0 || which > 1) return;
-            m_state[which] = 0;
-            this->rebuild();
-        }
-        void onPrev(CCObject*) { m_page--; this->rebuild(); }
-        void onNext(CCObject*) { m_page++; this->rebuild(); }
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
     };

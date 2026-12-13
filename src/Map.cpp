@@ -531,24 +531,9 @@ namespace {
             return CCPoint(m_stops[stop].pos.x, m_stops[stop].pos.y + 25.f);
         }
 
+        // there is no figure on the mountain any more; this empty node is only what the camera follows
         void makeMarker() {
-            auto holder = CCNode::create();
-            auto shadow = CCDrawNode::create();
-            blob(shadow, {0.f, -17.f}, 9.f, 3.6f, col(0, 0, 0, 70), 16);
-            holder->addChild(shadow);
-            auto gm = GameManager::sharedState();
-            if (auto player = SimplePlayer::create(gm->getPlayerFrame())) {
-                player->setColor(gm->colorForIdx(gm->getPlayerColor()));
-                player->setSecondColor(gm->colorForIdx(gm->getPlayerColor2()));
-                player->setScale(0.62f);
-                holder->addChild(player);
-                // a little hop, forever
-                player->runAction(CCRepeatForever::create(CCSequence::create(
-                    CCEaseSineOut::create(CCMoveBy::create(0.45f, ccp(0.f, 6.f))),
-                    CCEaseSineIn::create(CCMoveBy::create(0.45f, ccp(0.f, -6.f))),
-                    nullptr)));
-            }
-            m_marker = holder;
+            m_marker = CCNode::create();
             m_world->addChild(m_marker, 15);
         }
 
@@ -1058,16 +1043,20 @@ namespace {
         void forceUnlock(int index) {
             m_unlockIndex = -1;
             m_unlockClicks = 0;
-            int id = m_trail.levels[index].id;
-            m_forced.insert(id);
+            // unlocking a level opens every level before it too
             auto list = Mod::get()->getSavedValue<std::vector<int>>("forced-unlocks");
-            if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+            for (int j = 0; j <= index; j++) {
+                int id = m_trail.levels[j].id;
+                m_forced.insert(id);
+                if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+            }
             if (list.size() > 600) list.erase(list.begin(), list.begin() + 100);
             Mod::get()->setSavedValue<std::vector<int>>("forced-unlocks", list);
 
             this->clearTip();
             m_selected = -1;
-            showVis(index, m_beaten[index] ? Vis::Beaten : Vis::Open, true);
+            for (int j = 0; j <= index; j++) showVis(j, m_beaten[j] ? Vis::Beaten : Vis::Open, true);
+            for (int j = std::max(0, index - 3); j < index; j++) burst(m_stops[j].pos, 8, tierColor(m_trail.levels[j].rating), 30.f);
             burst(m_stops[index].pos, 14, tierColor(m_trail.levels[index].rating), 40.f);
             FMODAudioEngine::sharedEngine()->playEffect("achievement_01.ogg");
             if (m_hover == index) this->showTip(index);
@@ -1117,7 +1106,7 @@ namespace {
 
         void onRebuild(CCObject*) {
             Ref<MapLayer> self = this;
-            createQuickPopup("New trail", "Build a brand new <cy>Your Trail</c> from your current level? This one will be replaced.",
+            createQuickPopup("New trail", "Build a brand new <cy>Your Trail</c>?\n<cr>Every level in this trail will be replaced,</c> and the levels you unlocked by clicking <cr>will be locked again.</c> Levels you beat in GD stay beaten.",
                 "No", "Build", [self](FLAlertLayer*, bool yes) {
                     if (!yes || !self->getParent()) return;
                     Ref<LoadingCircle> circle = ui::busy(self.data());
