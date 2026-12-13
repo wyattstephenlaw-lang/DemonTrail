@@ -55,6 +55,7 @@ int rankCount();
 int rankIndex(double rating);      // which rank a difficulty number puts you in
 std::string rankName(int index);
 double rankFrom(int index);        // the difficulty number where that rank starts
+cocos2d::ccColor3B rankColorFor(int index); // the colour of a rank (its medal)
 
 // Looks for a startpos copy of a level and opens the search results. It searches the level's name
 // plus "st", and keeps only the levels that use the same song, so a different level that happens

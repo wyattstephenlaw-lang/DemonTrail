@@ -347,3 +347,9 @@ CCMenuItemSpriteExtra* ui::settingsButton(CCObject* target, SEL_MenuHandler sele
 void ui::openSettings() {
     geode::openSettingsPopup(Mod::get());
 }
+
+ccColor3B ui::rankColorFor(int index) {
+    double from = ui::rankFrom(index);
+    double to = index + 1 < ui::rankCount() ? ui::rankFrom(index + 1) : levelscale::kHighest;
+    return ui::tierColor(from + (to - from) * 0.5);
+}

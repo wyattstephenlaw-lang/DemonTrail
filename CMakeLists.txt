@@ -9,11 +9,13 @@ else()
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 endif()
 
-project(LevelTrails VERSION 1.7.0)
+project(LevelTrails VERSION 1.7.1)
 
 add_library(${PROJECT_NAME} SHARED
     src/Ui.cpp
     src/Sheet.cpp
+    src/DemonList.cpp
+    src/TierUp.cpp
     src/GdFetch.cpp
     src/Saved.cpp
     src/Scan.cpp

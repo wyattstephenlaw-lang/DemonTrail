@@ -128,7 +128,7 @@ namespace {
         if (st->target) skip.insert(st->target->id);
         std::vector<int> ask;
         // long trails look at fewer candidates per slot, so loading stays quick
-        size_t perSlot = st->wanted.size() > 16 ? 3 : (st->wanted.size() > 10 ? 4 : 6);
+        size_t perSlot = st->wanted.size() > 60 ? 2 : st->wanted.size() > 16 ? 3 : (st->wanted.size() > 10 ? 4 : 6);
         for (size_t slot = 0; slot < st->wanted.size(); slot++) {
             if (st->starPick[slot] >= 0 || !levelscale::isDemon(st->wanted[slot])) {
                 st->candidates.emplace_back();

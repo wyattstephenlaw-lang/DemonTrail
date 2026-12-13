@@ -6,7 +6,7 @@
 	},
 	"id": "zoomport.level-trails",
 	"name": "Level Trails",
-	"version": "v1.7.0",
+	"version": "v1.7.1",
 	"developer": "zoomport",
 	"description": "REQUIRES Node IDs and GDDL Integration (Geode installs them for you). Adds a Trail button to the Create page that reads the rated levels you've beaten and builds step-by-step trails up a floating-island mountain, from easy levels to any demon, using stars and GDDL ratings. Works for new players too.",
 	"tags": [
@@ -91,10 +91,10 @@
 		"your-trail-length": {
 			"type": "int",
 			"name": "Levels in Your Trail",
-			"description": "How many levels a new Your Trail has, from your level up to the castle.",
-			"default": 30,
-			"min": 10,
-			"max": 40,
+			"description": "How many levels a new Your Trail has, from your level up to the castle (a Demon List level around #150 or easier).",
+			"default": 100,
+			"min": 30,
+			"max": 150,
 			"control": {
 				"slider": true
 			}

@@ -376,10 +376,10 @@ void themeart::sky(CCNode* world, float W, float Hc, float baseY, bool animate) 
         big->setPosition({W * 0.17f, baseY + span * 0.62f});
         world->addChild(big, -27);
         if (animate) bob(big, 7.f, 3.6f);
-        auto small = smallPlanet(15.f, {80, 190, 200}, {40, 120, 160});
-        small->setPosition({W * 0.84f, baseY + span * 0.36f});
-        world->addChild(small, -27);
-        if (animate) bob(small, 5.f, 2.9f);
+        auto littlePlanet = smallPlanet(15.f, {80, 190, 200}, {40, 120, 160});
+        littlePlanet->setPosition({W * 0.84f, baseY + span * 0.36f});
+        world->addChild(littlePlanet, -27);
+        if (animate) bob(littlePlanet, 5.f, 2.9f);
         auto moon = smallPlanet(6.f, {220, 210, 240}, {170, 160, 200});
         moon->setPosition({W * 0.84f + 30.f, baseY + span * 0.36f + 16.f});
         world->addChild(moon, -27);

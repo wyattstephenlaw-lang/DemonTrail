@@ -11,11 +11,11 @@ The first time you press Trail, the mod downloads the GDDL ratings list in one g
 
 ## The Trail menu
 
-- **Your Trail:** a tall mountain map you scroll up. About thirty demons are the stops on a winding path, climbing from your level all the way to the hardest demon on the list. It is kept between visits, so it doesn't shift while you climb (press **New** on the map for a fresh one). Each level **unlocks only after you beat the one before it**. Your player icon stands on the level you are on and climbs when you beat one. Hover a stop (or tap it on Android) to see its name, click it to open the level page. A **List** button shows the same trail as a normal level list.
+- **Your Trail:** a tall mountain map you scroll up. About a hundred levels are the stops on a winding path, climbing from your level up to a Demon List level around #150 or easier (it never asks for anything harder). It is kept between visits, so it doesn't shift while you climb (press **New** on the map for a fresh one). Each level **unlocks only after you beat the one before it**. Your player icon stands on the level you are on and climbs when you beat one. Hover a stop (or tap it on Android) to see its name, click it to open the level page. A **List** button shows the same trail as a normal level list.
 - **Custom Trail:** type the **level ID** (required) of any rated level, choose 3 to 25 levels, and get a trail like **"Bloodbath Trail"** that climbs from your level up to it. Any rated level works, from an easy 2-star level to the hardest demon. Custom trails are saved automatically.
 - **Saved Trails:** every trail you have saved, with your progress in each. Open or delete them. Trails opened from Your Trail can be saved with the Save button.
 - **Rank:** your rank on a ladder from Beginner to Legend, what the next rank needs, how many levels of which difficulty would get you there, and a recommended next level to beat.
-- **Stats:** a full screen with your level badge and a chart of the levels you have beaten, grouped by stars and demon tier. You can nudge your level up or down, or press **Recheck** to scan your levels again.
+- **Stats:** a full screen with your level badge and a chart of the levels you have beaten, grouped by stars and demon tier. Press **Recheck** to scan your levels again.
 
 Trail levels get a **Startpos** button (on the list and on the level page) that searches for the level's name followed by "st" to find startpos copies.
 
@@ -24,6 +24,7 @@ Trail levels get a **Startpos** button (on the list and on the level page) that 
 - Needs an internet connection the first time. Ratings come from GDDL. The downloaded list is kept for a few days, and if a download ever fails, the saved copy (or GDDL Integration's own list) is used.
 - Platformers, 2-player levels and auto levels are left out: only classic, rated levels count.
 - Levels with stars (Easy to Insane) are used for the early part of a trail. They come from Geometry Dash's own "most liked" search, so they are the best-liked rated levels.
-- Your level leans on your ten hardest beaten levels (the hardest counts the most), so lots of easy levels can't drag it down. You can still nudge it in Stats.
+- Your level leans on your ten hardest beaten levels (the hardest counts the most), so lots of easy levels can't drag it down.
 - Demons need a GDDL rating to be used.
 - 2-player levels are left out of trails .
+- **Tier ups:** your tier is the main thing on the Level Trails screen. When you beat a rated level and leave it, a popup tells you if that moved you up a tier. Unrated demons don't count.

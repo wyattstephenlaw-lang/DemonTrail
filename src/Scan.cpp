@@ -501,16 +501,20 @@ Skill skill::compute(std::vector<scan::Beaten> const& beaten) {
 }
 
 double skill::manualRating() {
-    return Mod::get()->getSavedValue<double>("skill.manual");
-}
-
-void skill::setManualRating(double rating) {
-    if (rating < 0.0) rating = 0.0;
-    if (rating > 49.0) rating = 49.0;
-    Mod::get()->setSavedValue<double>("skill.manual", rating);
+    return 0.0; // your level is always worked out from the levels you beat
 }
 
 double skill::effective(Skill const& s) {
-    double manual = manualRating();
-    return manual > 0.0 ? manual : s.rating;
+    return s.rating;
+}
+
+void scan::learn(int id, double rating, std::string name) {
+    std::replace(name.begin(), name.end(), '|', ' ');
+    std::replace(name.begin(), name.end(), '\n', ' ');
+    if (name.empty()) name = fmt::format("Level {}", id);
+    Known k;
+    k.rating = rating;
+    k.name = name;
+    cache()[id] = std::move(k);
+    saveCache();
 }

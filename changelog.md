@@ -1,3 +1,11 @@
+# v1.7.1
+
+- **Your tier is now the main thing on the Level Trails screen:** a big medal for your rank, a bar showing how close the next tier is, and a card with the hardest level you have beaten.
+- **Tier-up popup:** when you beat a rated level and leave it, a popup appears only if that raised your tier. Unrated demons don't count.
+- **Your Trail is about 100 levels** (Levels in Your Trail now goes from 30 to 150, default 100). It ends at a Demon List level between #90 and #150, never harder. If the list can't be reached it falls back to a comparable demon.
+- Removed the option to set your tier by hand. It is always worked out from the levels you have beaten.
+- Fixed a build error in the space theme.
+
 # v1.7.0
 
 - **Settings button** in the top right of the main Trails page and of every trail map.

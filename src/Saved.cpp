@@ -252,6 +252,6 @@ std::optional<Trail> saved::parseCode(std::string const& text) {
             trail.levels.push_back(std::move(l));
         } catch (...) {}
     }
-    if (trail.levels.size() < 2 || trail.levels.size() > 60) return std::nullopt;
+    if (trail.levels.size() < 2 || trail.levels.size() > 160) return std::nullopt;
     return trail;
 }

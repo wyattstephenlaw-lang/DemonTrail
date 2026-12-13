@@ -36,6 +36,9 @@ void run(ProgressCallback onProgress, DoneCallback onDone, std::shared_ptr<bool>
 // Forget everything that was looked up, so the next run checks every level again.
 void clearCache();
 
+// Remember a level you just beat (its rating on the scale in Types.hpp), so your tier updates right away.
+void learn(int id, double rating, std::string name);
+
 // Every rated classic level in your save that is already known (stars, or 10 + GDDL tier).
 std::vector<Beaten> beatenLevels();
 
@@ -57,9 +60,7 @@ namespace skill {
 
     Skill compute(std::vector<scan::Beaten> const& beaten);
 
-    // Manual override (0 = automatic).
-    double manualRating();
-    void setManualRating(double rating);
+    double manualRating(); // always 0: your level can't be set by hand any more
 
     // The rating the mod should actually use.
     double effective(Skill const& skill);

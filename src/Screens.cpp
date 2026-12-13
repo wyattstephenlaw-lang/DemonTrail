@@ -255,10 +255,17 @@ namespace {
     class HubLayer : public CCLayer {
     protected:
         CCLabelBMFont* m_rankName = nullptr;
-        CCLabelBMFont* m_rankCount = nullptr;
+        CCLabelBMFont* m_medalNumber = nullptr;
         CCLabelBMFont* m_levelLine = nullptr;
         CCLabelBMFont* m_nextLine = nullptr;
+        CCLabelBMFont* m_hardName = nullptr;
+        CCLabelBMFont* m_hardTier = nullptr;
+        CCDrawNode* m_medal = nullptr;
+        CCDrawNode* m_hardDot = nullptr;
+        CCPoint m_medalAt;
+        CCPoint m_hardAt;
         ui::Bar m_rankBar;
+        float m_hardW = 120.f;
         bool m_busy = false;
 
         bool init() override {
@@ -278,46 +285,78 @@ namespace {
             this->addChild(topMenu);
 
             auto title = CCLabelBMFont::create("Level Trails", "bigFont.fnt");
-            title->setScale(0.8f);
-            title->setPosition({size.width / 2.f, size.height - 25.f});
+            title->setScale(0.75f);
+            title->setPosition({size.width / 2.f, size.height - 24.f});
             this->addChild(title, 2);
 
-            // who you are: your rank, and how far it is to the next one
-            float cardW = std::min(380.f, size.width - 130.f), cardH = 64.f;
-            float cardY = size.height - 80.f;
+            // your tier is the point of it all: a big medal, the name of your rank, and how far you are from the next one
+            float cardW = std::min(480.f, size.width - 50.f), cardH = 86.f;
+            float cardY = size.height - 82.f;
             float left = size.width / 2.f - cardW / 2.f;
-            auto card = panel({cardW, cardH}, 140);
+            auto card = panel({cardW, cardH}, 150);
             card->setPosition({size.width / 2.f, cardY});
             this->addChild(card, 1);
 
+            m_medal = CCDrawNode::create();
+            this->addChild(m_medal, 2);
+            m_medalAt = {left + 50.f, cardY};
+            m_medalNumber = CCLabelBMFont::create("", "bigFont.fnt");
+            m_medalNumber->setPosition(m_medalAt);
+            this->addChild(m_medalNumber, 3);
+
+            float textX = left + 100.f;
+            auto tag = CCLabelBMFont::create("YOUR TIER", "goldFont.fnt");
+            tag->setAnchorPoint({0.f, 0.5f});
+            tag->setScale(0.36f);
+            tag->setPosition({textX, cardY + 31.f});
+            this->addChild(tag, 2);
+
             m_rankName = CCLabelBMFont::create("", "bigFont.fnt");
             m_rankName->setAnchorPoint({0.f, 0.5f});
-            m_rankName->setPosition({left + 16.f, cardY + 16.f});
+            m_rankName->setPosition({textX, cardY + 13.f});
             this->addChild(m_rankName, 2);
-
-            m_rankCount = CCLabelBMFont::create("", "goldFont.fnt");
-            m_rankCount->setAnchorPoint({1.f, 0.5f});
-            m_rankCount->setScale(0.42f);
-            m_rankCount->setPosition({left + cardW - 14.f, cardY + 17.f});
-            this->addChild(m_rankCount, 2);
 
             m_levelLine = CCLabelBMFont::create("", "chatFont.fnt");
             m_levelLine->setAnchorPoint({0.f, 0.5f});
-            m_levelLine->setScale(0.72f);
+            m_levelLine->setScale(0.7f);
             m_levelLine->setColor({225, 232, 245});
-            m_levelLine->setPosition({left + 16.f, cardY - 2.f});
+            m_levelLine->setPosition({textX, cardY - 6.f});
             this->addChild(m_levelLine, 2);
 
-            float barW = cardW - 150.f;
+            float barW = std::min(170.f, cardW - 100.f - 150.f);
             m_rankBar = ui::makeBar(barW, {255, 200, 60});
-            m_rankBar.node->setPosition({left + 16.f, cardY - 23.f});
+            m_rankBar.node->setPosition({textX, cardY - 29.f});
             this->addChild(m_rankBar.node, 2);
 
             m_nextLine = CCLabelBMFont::create("", "goldFont.fnt");
             m_nextLine->setAnchorPoint({0.f, 0.5f});
-            m_nextLine->setScale(0.4f);
-            m_nextLine->setPosition({left + 16.f + barW + 10.f, cardY - 21.f});
+            m_nextLine->setScale(0.36f);
+            m_nextLine->setPosition({textX + barW + 8.f, cardY - 27.f});
             this->addChild(m_nextLine, 2);
+
+            // the hardest level you have beaten, on the right of the card
+            float hardX = left + cardW - 142.f;
+            m_hardW = 128.f;
+            auto divider = CCDrawNode::create();
+            draw::poly(divider, {ccp(hardX - 10.f, cardY - 30.f), ccp(hardX - 9.f, cardY - 30.f), ccp(hardX - 9.f, cardY + 30.f), ccp(hardX - 10.f, cardY + 30.f)}, draw::col(255, 255, 255, 60));
+            this->addChild(divider, 2);
+            auto hardTag = CCLabelBMFont::create("HARDEST CLEAR", "goldFont.fnt");
+            hardTag->setAnchorPoint({0.f, 0.5f});
+            hardTag->setScale(0.36f);
+            hardTag->setPosition({hardX, cardY + 31.f});
+            this->addChild(hardTag, 2);
+            m_hardAt = {hardX + 11.f, cardY - 18.f};
+            m_hardDot = CCDrawNode::create();
+            this->addChild(m_hardDot, 2);
+            m_hardName = CCLabelBMFont::create("", "bigFont.fnt");
+            m_hardName->setAnchorPoint({0.f, 0.5f});
+            m_hardName->setPosition({hardX, cardY + 8.f});
+            this->addChild(m_hardName, 2);
+            m_hardTier = CCLabelBMFont::create("", "goldFont.fnt");
+            m_hardTier->setAnchorPoint({0.f, 0.5f});
+            m_hardTier->setScale(0.42f);
+            m_hardTier->setPosition({hardX + 28.f, cardY - 18.f});
+            this->addChild(m_hardTier, 2);
 
             // five tiles in a row, each with a line saying what it does
             float gap = 8.f;
@@ -336,7 +375,7 @@ namespace {
             };
             float total = 5.f * tile.width + 4.f * gap;
             float x0 = size.width / 2.f - total / 2.f + tile.width / 2.f;
-            float y = size.height / 2.f - 40.f;
+            float y = size.height / 2.f - 52.f;
             for (int i = 0; i < 5; i++) {
                 float x = x0 + static_cast<float>(i) * (tile.width + gap);
                 auto node = ui::greenButton(defs[i].name, defs[i].icon, tile);
@@ -360,39 +399,69 @@ namespace {
             return true;
         }
 
+        void paintMedal(ccColor3B tint, bool earned) {
+            m_medal->clear();
+            auto ring = [&](float r, ccColor4F c) { draw::disc(m_medal, m_medalAt, r, c, 40); };
+            ring(37.f, draw::col(0, 0, 0, 90));
+            ring(35.f, draw::col(0, 0, 0));
+            ring(32.5f, draw::col3(tint, -0.2f));
+            ring(29.5f, draw::col3(tint));
+            ring(23.f, draw::col3(tint, 0.14f));
+            ring(21.5f, draw::col3(tint, -0.02f));
+            if (earned) draw::blob(m_medal, ccp(m_medalAt.x - 8.f, m_medalAt.y + 14.f), 10.f, 4.f, draw::col(255, 255, 255, 90), 14);
+        }
+
         void refresh() {
             auto beaten = scan::beatenLevels();
             auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
             int ranks = ui::rankCount();
+            bool earned = sk.beaten > 0 || level > 0.0;
 
-            auto setName = [&](std::string const& text) {
-                m_rankName->setString(text.c_str());
-                float w = m_rankName->getContentSize().width;
-                m_rankName->setScale(w * 0.55f > 215.f ? 215.f / w : 0.55f);
+            auto fit = [](CCLabelBMFont* label, std::string const& text, float base, float maxW) {
+                label->setString(text.c_str());
+                float w = std::max(1.f, label->getContentSize().width);
+                label->setScale(w * base > maxW ? maxW / w : base);
             };
 
-            if (sk.beaten == 0 && level <= 0.0) {
-                setName(ui::rankName(0));
-                m_rankCount->setString(fmt::format("RANK 1 / {}", ranks).c_str());
-                m_levelLine->setString("No rated levels found yet. Your trails start from the beginning.");
+            int idx = earned ? ui::rankIndex(level) : 0;
+            auto tint = earned ? ui::rankColorFor(idx) : ccColor3B{150, 156, 170};
+            this->paintMedal(tint, earned);
+            fit(m_medalNumber, std::to_string(idx + 1), 0.8f, 40.f);
+            fit(m_rankName, ui::rankName(idx), 0.62f, 190.f);
+
+            if (!earned) {
+                m_levelLine->setString("No rated levels found yet. Beat one and your tier begins.");
                 ui::setBar(m_rankBar, 0.f);
-                m_nextLine->setString(fmt::format("Next: {}", ui::rankName(1)).c_str());
-                return;
-            }
-            int idx = ui::rankIndex(level);
-            setName(ui::rankName(idx));
-            m_rankCount->setString(fmt::format("RANK {} / {}", idx + 1, ranks).c_str());
-            bool manual = skill::manualRating() > 0.0;
-            m_levelLine->setString(fmt::format("{}{}   {} rated levels beaten", ui::tierText(level), manual ? " (set by you)" : "", sk.beaten).c_str());
-            if (idx + 1 < ranks) {
-                double from = ui::rankFrom(idx), to = ui::rankFrom(idx + 1);
-                float frac = static_cast<float>(std::clamp((level - from) / std::max(0.01, to - from), 0.0, 1.0));
-                ui::setBar(m_rankBar, frac);
-                m_nextLine->setString(fmt::format("Next: {}", ui::rankName(idx + 1)).c_str());
+                m_nextLine->setString(fmt::format("NEXT: {}", ui::rankName(1)).c_str());
             } else {
-                ui::setBar(m_rankBar, 1.f);
-                m_nextLine->setString("Top rank!");
+                m_levelLine->setString(fmt::format("{}   {} rated levels beaten", ui::tierText(level), sk.beaten).c_str());
+                if (idx + 1 < ranks) {
+                    double from = ui::rankFrom(idx), to = ui::rankFrom(idx + 1);
+                    float frac = static_cast<float>(std::clamp((level - from) / std::max(0.01, to - from), 0.0, 1.0));
+                    ui::setBar(m_rankBar, frac);
+                    m_nextLine->setString(fmt::format("{}% TO {}", static_cast<int>(frac * 100.f), ui::rankName(idx + 1)).c_str());
+                } else {
+                    ui::setBar(m_rankBar, 1.f);
+                    m_nextLine->setString("TOP TIER!");
+                }
+            }
+
+            // the hardest level you have beaten
+            m_hardDot->clear();
+            if (sk.beaten > 0 && sk.hardestRating > 0.0) {
+                auto hc = ui::tierColor(sk.hardestRating);
+                draw::disc(m_hardDot, m_hardAt, 10.f, draw::col(0, 0, 0), 22);
+                draw::disc(m_hardDot, m_hardAt, 8.4f, draw::col3(hc, -0.12f), 22);
+                draw::disc(m_hardDot, m_hardAt, 6.4f, draw::col3(hc, 0.1f), 22);
+                fit(m_hardName, sk.hardestName.empty() ? std::string("-") : sk.hardestName, 0.4f, m_hardW);
+                m_hardTier->setString(ui::tierText(sk.hardestRating).c_str());
+                m_hardTier->setColor(hc);
+            } else {
+                m_hardName->setString("-");
+                m_hardName->setScale(0.4f);
+                m_hardTier->setString("none yet");
+                m_hardTier->setColor({170, 176, 190});
             }
         }
 
@@ -999,7 +1068,6 @@ namespace {
             auto beaten = scan::beatenLevels();
             auto sk = skill::compute(beaten);
             double level = skill::effective(sk);
-            bool manual = skill::manualRating() > 0.0;
 
             // trail levels you have beaten, across every saved trail
             int trailBeaten = 0, trailTotal = 0;
@@ -1062,7 +1130,7 @@ namespace {
             tname->setPosition({lx, cy - 16.f});
             m_dynamic->addChild(tname, 2);
 
-            auto note = CCLabelBMFont::create(manual ? "set by you" : "worked out for you", "chatFont.fnt");
+            auto note = CCLabelBMFont::create("worked out from your levels", "chatFont.fnt");
             note->setScale(0.7f);
             note->setColor({200, 200, 200});
             note->setPosition({lx, cy - 31.f});
@@ -1071,20 +1139,6 @@ namespace {
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             m_dynamic->addChild(menu, 3);
-            auto lower = ui::textButton("-1", 30, this, menu_selector(TrailStatsLayer::onLower), "GJ_button_04.png", 0.6f, 24.f);
-            auto autoBtn = ui::textButton("Auto", 42, this, menu_selector(TrailStatsLayer::onAuto), "GJ_button_04.png", 0.6f, 24.f);
-            auto higher = ui::textButton("+1", 30, this, menu_selector(TrailStatsLayer::onHigher), "GJ_button_04.png", 0.6f, 24.f);
-            lower->setPosition({lx - 52.f, cy - 58.f});
-            autoBtn->setPosition({lx, cy - 58.f});
-            higher->setPosition({lx + 52.f, cy - 58.f});
-            menu->addChild(lower);
-            menu->addChild(autoBtn);
-            menu->addChild(higher);
-            auto adj = CCLabelBMFont::create("change your level", "chatFont.fnt");
-            adj->setScale(0.6f);
-            adj->setColor({170, 170, 170});
-            adj->setPosition({lx, cy - 80.f});
-            m_dynamic->addChild(adj, 2);
 
             // ---- the chart
             auto chartTitle = CCLabelBMFont::create("LEVELS BEATEN BY DIFFICULTY", "goldFont.fnt");
@@ -1156,22 +1210,6 @@ namespace {
             return nullptr;
         }
 
-        void onLower(CCObject*) {
-            double now = this->current();
-            double next = now <= 2.0 ? 2.0 : (now <= 11.0 && now > 9.0 ? 9.0 : now - 1.0);
-            skill::setManualRating(next);
-            this->rebuild();
-        }
-        void onHigher(CCObject*) {
-            double now = this->current();
-            double next = now <= 0.0 ? 2.0 : (now >= 9.0 && now < 11.0 ? 11.0 : now + 1.0);
-            skill::setManualRating(std::min(49.0, next));
-            this->rebuild();
-        }
-        void onAuto(CCObject*) {
-            skill::setManualRating(0.0);
-            this->rebuild();
-        }
         void onRecheck(CCObject*) { screens::rescan(); }
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
