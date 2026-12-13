@@ -42,9 +42,9 @@ CCNode* ui::greenButton(char const* label, char const* iconFile, CCSize size) {
 
     if (auto icon = CCSprite::create(fmt::format("{}/{}", Mod::get()->getID(), iconFile).c_str())) {
         auto is = icon->getContentSize();
-        float k = (size.height * 0.52f) / is.height;
+        float k = (size.height * 0.56f) / is.height;
         icon->setScale(k);
-        icon->setPosition({size.width / 2.f, size.height * 0.62f});
+        icon->setPosition({size.width / 2.f, size.height * 0.60f});
         holder->addChild(icon, 1);
     }
 

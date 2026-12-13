@@ -12,7 +12,7 @@ using namespace geode::prelude;
 
 namespace {
     constexpr int kSectionSize = 40;
-    constexpr int kParallel = 6;
+    constexpr int kParallel = 3;
 
     // id -> (rating, name). rating < 0 means "not a classic demon".
     struct Known {
@@ -80,16 +80,41 @@ namespace {
         return ids;
     }
 
+    // Waits a moment, then runs a function. Used to retry a lookup GDDL turned away.
+    class RetryTimer : public CCNode {
+    public:
+        std::function<void()> m_fn;
+        static void run(float delay, std::function<void()> fn) {
+            auto scene = CCDirector::get()->getRunningScene();
+            if (!scene) {
+                fn();
+                return;
+            }
+            auto timer = new RetryTimer();
+            timer->init();
+            timer->autorelease();
+            timer->m_fn = std::move(fn);
+            scene->addChild(timer);
+            timer->scheduleOnce(schedule_selector(RetryTimer::fire), delay);
+        }
+        void fire(float) {
+            auto fn = std::move(m_fn);
+            this->removeFromParent();
+            if (fn) fn();
+        }
+    };
+
     struct RunState {
         std::vector<int> todo;
+        std::map<int, int> tries;
         size_t next = 0;
-        int inFlight = 0;
+        int inFlight = 0;      // requests on the wire or waiting to be retried
         int finished = 0;
         int alreadyKnown = 0;
         int total = 0;
         int demonsFound = 0;
         std::string lastDemon;
-        int failures = 0;
+        int failures = 0;      // levels in a row that GDDL would not answer for
         bool stopped = false;
         std::string error;
         scan::ProgressCallback onProgress;
@@ -122,49 +147,75 @@ namespace {
         }
     }
 
+    bool isCancelled(std::shared_ptr<RunState> const& st) {
+        return st->cancelled && *st->cancelled;
+    }
+
+    void pump(std::shared_ptr<RunState> st);
+
+    void lookupOne(std::shared_ptr<RunState> st, int id) {
+        gddl::lookup(id, [st, id](gddl::Lookup result) {
+            if (isCancelled(st)) {
+                st->inFlight--;
+                saveCache();
+                return;
+            }
+
+            if (result.status == gddl::LookupStatus::Failed) {
+                int tries = ++st->tries[id];
+                if (tries < 4) {
+                    // GDDL may just be busy: wait a little longer each time, then ask again
+                    RetryTimer::run(1.5f * tries, [st, id]() {
+                        if (isCancelled(st)) {
+                            st->inFlight--;
+                            saveCache();
+                            return;
+                        }
+                        lookupOne(st, id);
+                    });
+                    return;
+                }
+                st->inFlight--;
+                st->failures++;
+                if (st->failures >= 5 && st->error.empty()) {
+                    std::string why = result.code > 0
+                        ? fmt::format("GDDL answered with error {}.", result.code)
+                        : std::string("Couldn't connect to GDDL.");
+                    st->error = fmt::format("{} Try again in a minute.", why);
+                    st->stopped = true;
+                }
+            } else {
+                st->inFlight--;
+                st->failures = 0;
+                Known k;
+                if (result.status == gddl::LookupStatus::Demon) {
+                    k.rating = result.level.rating;
+                    k.name = result.level.name;
+                    // keep the saved text on one line
+                    std::replace(k.name.begin(), k.name.end(), '|', ' ');
+                    std::replace(k.name.begin(), k.name.end(), '\n', ' ');
+                    st->demonsFound++;
+                    st->lastDemon = k.name;
+                }
+                cache()[id] = std::move(k);
+                st->finished++;
+                if (st->finished % 25 == 0) saveCache();
+                report(st);
+            }
+            pump(st);
+        });
+    }
+
     void pump(std::shared_ptr<RunState> st) {
-        if (st->cancelled && *st->cancelled) st->stopped = true;
+        if (isCancelled(st)) st->stopped = true;
         while (!st->stopped && st->inFlight < kParallel && st->next < st->todo.size()) {
             int id = st->todo[st->next++];
             st->inFlight++;
-            gddl::lookup(id, [st, id](gddl::Lookup result) {
-                st->inFlight--;
-                if (st->cancelled && *st->cancelled) st->stopped = true;
-
-                if (result.status == gddl::LookupStatus::Failed) {
-                    st->failures++;
-                    if (st->failures >= 6 && st->error.empty()) {
-                        st->error = "Couldn't reach GDDL. Check your internet connection and try again.";
-                        st->stopped = true;
-                    }
-                } else {
-                    st->failures = 0;
-                    Known k;
-                    if (result.status == gddl::LookupStatus::Demon) {
-                        k.rating = result.level.rating;
-                        k.name = result.level.name;
-                        // keep the saved text on one line
-                        std::replace(k.name.begin(), k.name.end(), '|', ' ');
-                        std::replace(k.name.begin(), k.name.end(), '\n', ' ');
-                        st->demonsFound++;
-                        st->lastDemon = k.name;
-                    }
-                    cache()[id] = std::move(k);
-                    st->finished++;
-                    if (st->finished % 25 == 0) saveCache();
-                    if (!(st->cancelled && *st->cancelled)) report(st);
-                }
-
-                if (st->inFlight == 0 && (st->stopped || st->next >= st->todo.size())) {
-                    if (!(st->cancelled && *st->cancelled)) finishRun(st);
-                    else saveCache();
-                    return;
-                }
-                pump(st);
-            });
+            lookupOne(st, id);
         }
-        if (st->inFlight == 0 && st->next >= st->todo.size() && !st->stopped) {
-            finishRun(st);
+        if (st->inFlight == 0 && (st->stopped || st->next >= st->todo.size())) {
+            if (!isCancelled(st)) finishRun(st);
+            else saveCache();
         }
     }
 }

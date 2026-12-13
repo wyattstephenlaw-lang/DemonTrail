@@ -32,6 +32,8 @@ enum class LookupStatus { Demon, NotADemon, Failed };
 struct Lookup {
     LookupStatus status = LookupStatus::Failed;
     TrailLevel level;
+    int code = 0;          // HTTP code when it failed (0 = no answer at all)
+    std::string message;   // what went wrong, for the error text
 };
 void lookup(int levelId, std::function<void(Lookup)> callback);
 

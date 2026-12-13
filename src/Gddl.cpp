@@ -141,14 +141,17 @@ void gddl::lookup(int levelId, std::function<void(Lookup)> cb) {
         req.get(fmt::format("https://gdladder.com/api/levels/{}", levelId)),
         [cb = std::move(cb)](web::WebResponse res) {
             Lookup out;
+            out.code = res.code();
             if (!res.ok()) {
                 out.status = res.code() == 404 ? LookupStatus::NotADemon : LookupStatus::Failed;
+                out.message = std::string(res.errorMessage());
                 cb(std::move(out));
                 return;
             }
             auto parsed = res.json();
             if (!parsed) {
                 out.status = LookupStatus::Failed;
+                out.message = "unreadable answer";
                 cb(std::move(out));
                 return;
             }
