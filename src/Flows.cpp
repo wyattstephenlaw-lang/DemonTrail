@@ -61,6 +61,8 @@ void flows::saveLength(int length) {
 }
 
 namespace {
+    // Raise this number to make every player's Your Trail rebuild once (their progress starts over).
+    constexpr int kYoursVersion = 2;
 
     // Your Trail warms up first: it starts in the middle of the rank below yours
     // (a Medium Demon starts on an Easy Demon).
@@ -78,10 +80,9 @@ namespace {
     // Is a kept "Your Trail" still worth climbing?
     bool stillGood(Trail const& t, double skillNow) {
         if (t.levels.size() < 5) return false;
+        // trails made by an older version of the mod are replaced once
+        if (Mod::get()->getSavedValue<int>("yours.version", 0) != kYoursVersion) return false;
         auto gsm = GameStatsManager::sharedState();
-        // a trail built for a different length than the setting asks for is replaced (older trails have no mark at all)
-        int wanted = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 30, 150));
-        if (Mod::get()->getSavedValue<int>("yours.builtLength", 0) != wanted) return false;
         for (size_t i = 0; i < t.levels.size(); i++) {
             auto const& l = t.levels[i];
             bool done = (gsm && gsm->hasCompletedOnlineLevel(l.id)) || saved::isSkipped(l.id);
@@ -99,12 +100,87 @@ namespace {
     void finishYours(Trail trail, flows::Done done) {
         trail.title = "Your Trail";
         saved::storeYours(trail);
-        Mod::get()->setSavedValue<int>("yours.builtLength",
-            static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 30, 150)));
+        Mod::get()->setSavedValue<int>("yours.version", kYoursVersion);
         flows::Outcome out;
         out.ok = true;
         out.trail = std::move(trail);
         done(std::move(out));
+    }
+
+    // The tier a level at this Demon List position usually has: the middle one of the levels around it.
+    double tierAround(sheet::Table const& table, demonlist::Table const& list, int pos) {
+        std::vector<double> tiers;
+        for (auto const& [id, p] : list) {
+            if (std::abs(p - pos) > 8) continue;
+            auto it = table.find(id);
+            if (it != table.end()) tiers.push_back(it->second.tier);
+        }
+        if (tiers.empty()) return std::clamp(36.0 - 0.045 * pos, 21.0, 36.0);
+        std::sort(tiers.begin(), tiers.end());
+        return tiers[tiers.size() / 2];
+    }
+
+    // Where the Extreme Demons start on the Demon List (about tier 21): near #300 in most years.
+    int extremesBegin(sheet::Table const& table, demonlist::Table const& list) {
+        for (int pos = 500; pos >= 200; pos -= 10) {
+            if (tierAround(table, list, pos) >= 21.0 && tierAround(table, list, pos - 20) >= 21.0) return pos;
+        }
+        return 300;
+    }
+
+    // Everything Your Trail needs, from `start` up to (not including) the castle:
+    //  - new players: 3 or more levels of each star difficulty (Easy, Normal, Hard, Harder, Insane)
+    //  - about 10 levels of each demon type (Easy, Medium, Hard, Insane)
+    //  - Extreme Demons by their place on the Demon List: 4 for every 100 places down to #100,
+    //    then one every 4 places down to #50, and one every 3 places to the top
+    // Parts below `start` are left out.
+    std::vector<builder::Slot> yourSlots(double start, sheet::Table const& table, demonlist::Table const* list) {
+        std::vector<builder::Slot> slots;
+
+        if (start < levelscale::kDemonBase) {
+            static constexpr double kStars[] = {2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9};
+            for (double r : kStars) {
+                if (r >= start - 0.01) slots.push_back({r, 0});
+            }
+        }
+
+        double startTier = start >= levelscale::kDemonBase ? levelscale::tierOf(start) : 0.0;
+        struct Kind { double lo, hi; };
+        for (Kind k : {Kind{1.0, 5.0}, Kind{6.0, 10.0}, Kind{11.0, 15.0}, Kind{16.0, 20.5}}) {
+            if (k.hi < startTier) continue;
+            double lo = std::max(k.lo, startTier);
+            double share = (k.hi - lo) / (k.hi - k.lo);
+            int count = share >= 0.5 ? 10 : 5;
+            for (int i = 0; i < count; i++) {
+                double tier = lo + (k.hi - lo) * i / (count - 1);
+                slots.push_back({levelscale::demonRating(tier), 0});
+            }
+        }
+
+        auto addPos = [&](int pos) {
+            double rating = levelscale::demonRating(tierAround(table, *list, pos));
+            if (rating < start - 0.01) return;
+            slots.push_back({rating, pos});
+        };
+        if (list) {
+            int from = extremesBegin(table, *list);
+            for (int hi = from; hi > 100; hi -= 100) {
+                int lo = std::max(100, hi - 100);
+                int width = hi - lo;
+                int count = width >= 60 ? 4 : 2;
+                for (int k = 0; k < count; k++) addPos(hi - width * (2 * k + 1) / (2 * count));
+            }
+            for (int pos = 100; pos >= 52; pos -= 4) addPos(pos);
+            for (int pos = 50; pos >= 5; pos -= 3) addPos(pos);
+            addPos(3);
+        } else {
+            // no Demon List to ask: the Extreme Demons are spread over the hardest tiers
+            for (int i = 0; i < 30; i++) {
+                double rating = levelscale::demonRating(21.0 + 17.0 * i / 29.0);
+                if (rating >= start - 0.01) slots.push_back({rating, 0});
+            }
+        }
+        return slots;
     }
 }
 
@@ -120,66 +196,57 @@ void flows::yourTrail(Done done, bool fresh) {
         }
     }
 
+    // asking for a new trail replaces the old one completely: none of its levels come back
+    // (a trail from an older version of the mod is just rebuilt, and may reuse its levels)
     std::set<int> avoidIds;
-    // a new trail replaces the old one completely: none of its levels come back,
-    
-    if (auto old = saved::loadYours()) {
-        std::vector<int> ids;
-        for (auto const& l : old->levels) ids.push_back(l.id);
-        avoidIds.insert(ids.begin(), ids.end());
-        builder::avoidNext(std::move(ids));
+    if (fresh && Mod::get()->getSavedValue<int>("yours.version", 0) == kYoursVersion) {
+        if (auto old = saved::loadYours()) {
+            for (auto const& l : old->levels) avoidIds.insert(l.id);
+        }
     }
 
     // new players begin at the bottom (2 stars); everyone else a rank below their own
     double from = startFor(s);
 
-    sheet::load([from, s, avoidIds, done = std::move(done)](sheet::Result result) mutable {
+    sheet::load([from, avoidIds, done = std::move(done)](sheet::Result result) mutable {
         if (!result.table) {
             done(failure(result.error));
             return;
         }
         auto table = result.table;
-        // the summit is a Demon List level near the bottom of the list (#90 to #150), never harder, picked to be a good
-        // step above where you are now
-        demonlist::load([from, s, table, avoidIds, done = std::move(done)](std::shared_ptr<demonlist::Table> list) mutable {
-        std::vector<std::pair<double, int>> pool; // tier, id
-        for (auto const& [id, row] : *table) {
-            if (avoidIds.contains(id) || row.tier < 8.0) continue;
+        demonlist::load([from, table, avoidIds, done = std::move(done)](std::shared_ptr<demonlist::Table> list) mutable {
+            // the castle is the very top of the Demon List (or the hardest rated demon when the list can't be loaded);
+            // a few are asked about, in case the first one is a 2-player level or has been removed
+            std::vector<std::pair<double, int>> order; // sorting key, id
             if (list) {
-                auto it = list->find(id);
-                if (it == list->end() || it->second < 90 || it->second > 150) continue;
-            } else if (row.tier > 24.0) {
-                continue; // no list to ask: stay at a comparable difficulty
+                for (auto const& [id, pos] : *list) {
+                    if (pos > 8 || !table->contains(id) || avoidIds.contains(id)) continue;
+                    order.push_back({static_cast<double>(pos), id});
+                }
+            } else {
+                for (auto const& [id, row] : *table) {
+                    if (row.tier < 30.0 || avoidIds.contains(id)) continue;
+                    order.push_back({-row.tier, id});
+                }
             }
-            pool.push_back({row.tier, id});
-        }
-        if (pool.empty()) {
-            done(failure("Couldn't work out a goal for Your Trail. Try again in a moment."));
-            return;
-        }
-        double skillTier = s > levelscale::kDemonBase ? levelscale::tierOf(s) : 0.0;
-        double lowest = 1e9, highest = 0.0;
-        for (auto const& p : pool) { lowest = std::min(lowest, p.first); highest = std::max(highest, p.first); }
-        double wantTier = std::clamp(skillTier + 6.0, lowest, highest);
-        auto stats = GameStatsManager::sharedState();
-        std::vector<std::pair<double, int>> scored;
-        for (auto const& p : pool) {
-            double score = std::abs(p.first - wantTier);
-            if (stats && stats->hasCompletedOnlineLevel(p.second)) score += 4.0;
-            scored.push_back({score, p.second});
-        }
-        size_t keep = std::min<size_t>(scored.size(), 10);
-        std::partial_sort(scored.begin(), scored.begin() + static_cast<std::ptrdiff_t>(keep), scored.end());
-        std::vector<int> ids;
-        for (size_t i = 0; i < keep; i++) ids.push_back(scored[i].second);
+            std::sort(order.begin(), order.end());
+            if (order.size() > 6) order.resize(6);
+            if (order.empty()) {
+                done(failure("Couldn't work out a goal for Your Trail. Try again in a moment."));
+                return;
+            }
+            std::vector<int> ids;
+            for (auto const& o : order) ids.push_back(o.second);
 
-        gdfetch::run(ids, [from, ids, table, avoidIds, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
-            std::optional<TrailLevel> summit;
-            if (ok) {
-                // best first: the closest match that is a classic, single-player demon
-                for (int id : ids) {
+            gdfetch::run(ids, [from, ids, table, list, avoidIds, done = std::move(done)](bool ok, gdfetch::Result info) mutable {
+                if (!ok) {
+                    done(failure("Geometry Dash's servers didn't answer. Try again in a moment."));
+                    return;
+                }
+                std::optional<TrailLevel> summit;
+                for (int id : ids) { // best first: the closest to #1 that is a classic, single-player demon
                     auto it = info.find(id);
-                    if (it == info.end() || avoidIds.contains(id)) continue;
+                    if (it == info.end()) continue;
                     auto const& g = it->second;
                     if (!g.demon || g.platformer || g.twoPlayer) continue;
                     TrailLevel t;
@@ -190,22 +257,23 @@ void flows::yourTrail(Done done, bool fresh) {
                     summit = std::move(t);
                     break;
                 }
-            }
-            double to = summit ? summit->rating : levelscale::demonRating(20.0);
-            double start = std::max(levelscale::kLowest, std::min(from, to - 3.0));
-
-            int length = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("your-trail-length"), 30, 150));
-            // a long trail: the extra levels are filled in as quickly as the game's servers allow
-            builder::ladder(start, to, length, summit, "Your Trail",
-                [done = std::move(done)](bool ok, Trail trail, std::string error) mutable {
-                    if (!ok) {
-                        done(failure(error));
-                        return;
-                    }
-                    finishYours(std::move(trail), std::move(done));
-                });
+                if (!summit) {
+                    done(failure("Couldn't work out a goal for Your Trail. Try again in a moment."));
+                    return;
+                }
+                auto slots = yourSlots(from, *table, list.get());
+                builder::avoidNext(std::vector<int>(avoidIds.begin(), avoidIds.end()));
+                // a long trail: the levels are filled in as quickly as the game's servers allow
+                builder::compose(std::move(slots), list, summit, "Your Trail",
+                    [done = std::move(done)](bool ok, Trail trail, std::string error) mutable {
+                        if (!ok) {
+                            done(failure(error));
+                            return;
+                        }
+                        finishYours(std::move(trail), std::move(done));
+                    });
+            });
         });
-        }); // demonlist::load
     });
 }
 

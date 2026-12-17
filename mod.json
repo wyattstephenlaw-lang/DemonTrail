@@ -21,29 +21,47 @@
 		]
 	},
 	"settings": {
+		"title-your-trail-start": {
+			"type": "title",
+			"name": "Trails"
+		},
+		"your-trail-start": {
+			"type": "string",
+			"name": "Where Your Trail starts",
+			"description": "A rank below you gives an easy warm-up first. At your level starts right where you are. From the bottom starts at the easiest levels.",
+			"default": "A rank below you",
+			"one-of": [
+				"A rank below you",
+				"At your level",
+				"From the bottom"
+			]
+		},
+		"recommendation-difficulty": {
+			"type": "string",
+			"name": "Recommended level difficulty",
+			"description": "How hard the 'Next level to beat' on the Rank screen is compared to your level.",
+			"default": "Normal",
+			"one-of": [
+				"Gentle",
+				"Normal",
+				"Tough"
+			]
+		},
 		"unlock-all": {
 			"type": "bool",
 			"name": "Unlock every level",
 			"description": "Opens every level on every trail right away, instead of one at a time as you beat them.",
 			"default": false
 		},
-		"ambient-effects": {
+		"hold-to-change": {
 			"type": "bool",
-			"name": "Moving scenery",
-			"description": "Drifting clouds, birds, floating lights, falling snow, twinkling stars and waves on the trail map. Turn it off for a calm, still map (and a little less work for your device).",
+			"name": "Hold a level to change it",
+			"description": "Holding a level on the map for a moment opens the menu to reroll or skip it (on a computer, right-click always works). Turn this off if you scroll with long presses.",
 			"default": true
 		},
-		"celebration-effects": {
-			"type": "bool",
-			"name": "Celebration effects",
-			"description": "The sparkle bursts and fireworks when a level opens or a trail is finished.",
-			"default": true
-		},
-		"sounds": {
-			"type": "bool",
-			"name": "Sound effects",
-			"description": "Play a sound when a new level opens or you finish a trail.",
-			"default": true
+		"title-show-stop-numbers": {
+			"type": "title",
+			"name": "Map look"
 		},
 		"show-stop-numbers": {
 			"type": "bool",
@@ -62,38 +80,35 @@
 			"name": "Progress path colour",
 			"description": "The colour of the glowing path that shows how far you have climbed.",
 			"default": "Gold",
-			"one-of": ["Gold", "Green", "Cyan", "Pink", "White"]
+			"one-of": [
+				"Gold",
+				"Green",
+				"Cyan",
+				"Pink",
+				"White"
+			]
 		},
-		"hold-to-change": {
+		"ambient-effects": {
 			"type": "bool",
-			"name": "Hold a level to change it",
-			"description": "Holding a level on the map for a moment opens the menu to reroll or skip it (on a computer, right-click always works). Turn this off if you scroll with long presses.",
+			"name": "Moving scenery",
+			"description": "Drifting clouds, birds, floating lights, falling snow, twinkling stars and waves on the trail map. Turn it off for a calm, still map (and a little less work for your device).",
 			"default": true
 		},
-		"your-trail-length": {
-			"type": "int",
-			"name": "Levels in Your Trail",
-			"description": "How many levels a new Your Trail has, from your level up to the castle (a Demon List level around #150 or easier).",
-			"default": 100,
-			"min": 30,
-			"max": 150,
-			"control": {
-				"slider": true
-			}
+		"title-celebration-effects": {
+			"type": "title",
+			"name": "Celebrations"
 		},
-		"your-trail-start": {
-			"type": "string",
-			"name": "Where Your Trail starts",
-			"description": "A rank below you gives an easy warm-up first. At your level starts right where you are. From the bottom starts at the easiest levels.",
-			"default": "A rank below you",
-			"one-of": ["A rank below you", "At your level", "From the bottom"]
+		"celebration-effects": {
+			"type": "bool",
+			"name": "Celebration effects",
+			"description": "The sparkle bursts and fireworks when a level opens or a trail is finished.",
+			"default": true
 		},
-		"recommendation-difficulty": {
-			"type": "string",
-			"name": "Recommended level difficulty",
-			"description": "How hard the 'Next level to beat' on the Rank screen is compared to your level.",
-			"default": "Normal",
-			"one-of": ["Gentle", "Normal", "Tough"]
+		"sounds": {
+			"type": "bool",
+			"name": "Sound effects",
+			"description": "Play a sound when a new level opens or you finish a trail.",
+			"default": true
 		}
 	},
 	"dependencies": {

@@ -182,8 +182,8 @@ class $modify(TrailInfoLayer, LevelInfoLayer) {
         auto menu = this->getChildByID("left-side-menu");
         if (!menu) return true;
 
-        // only levels from a trail you have opened get the Startpos button
-        if (saved::nameFor(level->m_levelID.value())) {
+        // Startpos shows for every demon you look up; other levels only get it when they are on one of your trails
+        if (level->m_demon.value() != 0 || saved::nameFor(level->m_levelID.value())) {
             auto spr = CircleButtonSprite::createWithSprite(
                 "icon_startpos.png"_spr, 1.0f, CircleBaseColor::Gray, CircleBaseSize::Medium);
             auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(TrailInfoLayer::onTrailStartpos));

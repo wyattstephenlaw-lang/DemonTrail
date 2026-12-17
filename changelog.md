@@ -4,7 +4,10 @@ Everything since the first release (the changes below build on 1.0.0).
 
 - **Your tier is the main thing on the Level Trails screen:** a big medal, your rank name, a bar towards the next rank and a card with the hardest level you have beaten.
 - **Tier-up popup** when beating a level raises your rank (only for levels that count: rated, with a star rating or GDDL tier).
-- **Your Trail is about 100 levels** and ends at a Demon List level between #90 and #150, never harder.
+- **Your Trail is much longer now and climbs all the way to the top of the Demon List (#1).** It has as many levels as it needs: about 3 or more of each star difficulty (for new players), about 10 of each demon type (Easy, Medium, Hard, Insane), and Extreme Demons picked by their place on the list (4 for every 100 places, then one every 4 places from #100 and one every 3 from #50). Everyone's Your Trail is rebuilt once on this update, so progress on it starts over. The "Levels in Your Trail" setting is gone.
+- **Replay rank-up** button on the Rank page.
+- **Settings reorganised** into Trails, Map look and Celebrations.
+- Locked levels can no longer be right-clicked or held.
 - **Custom Trail has a real "Choose" screen:** search by name or ID, or browse by stars or demon tier, and pick the goal without leaving the mod.
 - **Similar levels:** a new Yin Yang button on level pages (above Startpos) lists levels that play like it and are about as hard.
 - **Medals** change shape as your rank rises, and the number inside is your tier. Main screen tiles no longer have captions.
@@ -12,6 +15,7 @@ Everything since the first release (the changes below build on 1.0.0).
 - The trail map's sky is calmer: a simple gradient and clouds.
 - The Rank page matches the main screen (same medal, same colour), and the "next level to beat" box is gone.
 - The Choose screen shows its results four at a time with page arrows, instead of a scrolling list.
+- The Startpos button now shows on any demon's level page. Other levels only get it when they are on one of your trails.
 - Buttons and panels are drawn properly now, so nothing stretches or overlaps.
 - **Custom Trail options** (the gear): choose how hard the first level is. The trail then climbs steadily from there to your goal, at any length.
 - Cleaner buttons: no more overlapping rows of buttons, thinner borders, a tidier Startpos button.

@@ -10,7 +10,7 @@ using namespace geode::prelude;
 namespace {
     constexpr long long kFreshSeconds = 7LL * 24 * 3600;
 
-    std::string ownFile() { return Mod::get()->getSaveDir().string() + "/demon-list.txt"; }
+    std::string ownFile() { return Mod::get()->getSaveDir().string() + "/demon-list-v2.txt"; }
 
     std::shared_ptr<demonlist::Table> readOwn(long long& savedAt) {
         savedAt = 0;
@@ -25,7 +25,7 @@ namespace {
             if (bar == std::string::npos) continue;
             try { (*table)[std::stoi(line.substr(0, bar))] = std::stoi(line.substr(bar + 1)); } catch (...) {}
         }
-        if (table->size() < 60) return nullptr;
+        if (table->size() < 100) return nullptr;
         return table;
     }
 
@@ -64,6 +64,25 @@ namespace {
     }
 }
 
+namespace {
+    constexpr int kPages = 5; // up to 500 demons: far more than a trail ever reaches into
+
+    void fetchFrom(int page, std::shared_ptr<demonlist::Table> table, std::shared_ptr<demonlist::Table> own,
+                   std::function<void(std::shared_ptr<demonlist::Table>)> done) {
+        fetchPage(page * 100, table, [page, table, own, done = std::move(done)](bool ok) mutable {
+            if (!ok) {
+                // the first page failing is a failure; a later page failing just ends the list there
+                if (page == 0 || table->size() < 100) { done(own); return; }
+            } else if (page + 1 < kPages) {
+                fetchFrom(page + 1, table, own, std::move(done));
+                return;
+            }
+            writeOwn(*table);
+            done(table);
+        });
+    }
+}
+
 void demonlist::load(std::function<void(std::shared_ptr<Table>)> done) {
     long long savedAt = 0;
     auto own = readOwn(savedAt);
@@ -72,14 +91,5 @@ void demonlist::load(std::function<void(std::shared_ptr<Table>)> done) {
         done(own);
         return;
     }
-    auto table = std::make_shared<Table>();
-    fetchPage(0, table, [table, own, done = std::move(done)](bool ok) mutable {
-        if (!ok) { done(own); return; }
-        fetchPage(100, table, [table, own, done = std::move(done)](bool) mutable {
-            // the second page is a bonus: the first page alone is already worth using
-            if (table->size() < 60) { done(own); return; }
-            writeOwn(*table);
-            done(table);
-        });
-    });
+    fetchFrom(0, std::make_shared<Table>(), own, std::move(done));
 }

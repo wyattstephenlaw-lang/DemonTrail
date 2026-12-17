@@ -3,7 +3,7 @@
 #include <map>
 #include <memory>
 
-// The Demon List (the main list, positions 1 to 150), so Your Trail can end on a real list demon.
+// The Demon List (positions 1 to about 500), so Your Trail can end on a real list demon.
 // It is asked for once from the list's public site and then kept on disk for a week.
 namespace demonlist {
 

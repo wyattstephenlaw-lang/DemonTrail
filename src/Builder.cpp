@@ -1,4 +1,5 @@
 #include "Builder.hpp"
+#include "DemonList.hpp"
 #include "GdFetch.hpp"
 #include "Sheet.hpp"
 #include "Types.hpp"
@@ -17,6 +18,8 @@ namespace {
         std::vector<double> wanted;               // the difficulty wanted for each slot
         std::vector<std::vector<int>> candidates; // demon slots only (empty for star slots), best first
         std::vector<int> starPick;                // star slots only: index into `pool`, or -1
+        std::vector<int> listPos;                 // slots picked by Demon List position (0 = by difficulty)
+        std::shared_ptr<demonlist::Table> list;
         std::optional<TrailLevel> target;
         std::set<int> avoid;                      // levels this trail must not use
         double lo = -1e9, hi = 1e9;               // only levels inside this difficulty window
@@ -40,6 +43,33 @@ namespace {
                 double enjoy = row.enjoyment >= 0.0 ? std::clamp(row.enjoyment, 0.0, 10.0) : 4.0;
                 double score = gap - 0.10 * enjoy;
                 if (stats && stats->hasCompletedOnlineLevel(id)) score += 2.0;
+                scored.push_back({score, id});
+            }
+            if (scored.size() >= kWanted) break;
+        }
+        size_t keep = std::min(kWanted, scored.size());
+        std::partial_sort(scored.begin(), scored.begin() + static_cast<std::ptrdiff_t>(keep), scored.end());
+        std::vector<int> out;
+        for (size_t i = 0; i < keep; i++) out.push_back(scored[i].second);
+        return out;
+    }
+
+    // The best few demons near one place on the Demon List. Liked demons come first, and demons you
+    // have not beaten yet come before ones you already have.
+    std::vector<int> pickByPosition(sheet::Table const& table, demonlist::Table const& list, int want,
+                                    std::set<int> const& skip, size_t kWanted) {
+        auto stats = GameStatsManager::sharedState();
+        std::vector<std::pair<double, int>> scored;
+        for (int radius : {3, 8, 20}) {
+            scored.clear();
+            for (auto const& [id, pos] : list) {
+                int gap = std::abs(pos - want);
+                if (gap > radius || skip.contains(id)) continue;
+                auto row = table.find(id);
+                if (row == table.end()) continue; // no GDDL tier, so no way to order it
+                double enjoy = row->second.enjoyment >= 0.0 ? std::clamp(row->second.enjoyment, 0.0, 10.0) : 4.0;
+                double score = static_cast<double>(gap) - 0.3 * enjoy;
+                if (stats && stats->hasCompletedOnlineLevel(id)) score += 4.0;
                 scored.push_back({score, id});
             }
             if (scored.size() >= kWanted) break;
@@ -139,8 +169,13 @@ namespace {
                 st->candidates.emplace_back();
                 continue;
             }
-            double wantTier = std::max(1.0, levelscale::tierOf(st->wanted[slot]));
-            auto list = pickCandidates(*st->table, wantTier, skip, perSlot, st->lo, st->hi);
+            std::vector<int> list;
+            if (slot < st->listPos.size() && st->listPos[slot] > 0 && st->list) {
+                list = pickByPosition(*st->table, *st->list, st->listPos[slot], skip, perSlot);
+            } else {
+                double wantTier = std::max(1.0, levelscale::tierOf(st->wanted[slot]));
+                list = pickCandidates(*st->table, wantTier, skip, perSlot, st->lo, st->hi);
+            }
             // each slot gets its own demons, so neighbouring slots never fight over one
             for (int id : list) {
                 ask.push_back(id);
@@ -202,18 +237,58 @@ void builder::avoidNext(std::vector<int> ids) {
     pendingAvoid().insert(ids.begin(), ids.end());
 }
 
+namespace {
+    std::shared_ptr<BuildState> newState(std::optional<TrailLevel> target, std::string title, builder::TrailCallback callback) {
+        auto st = std::make_shared<BuildState>();
+        st->avoid = std::move(pendingAvoid());
+        pendingAvoid().clear();
+        st->lo = g_pendingLo;
+        st->hi = g_pendingHi;
+        g_pendingLo = -1e9;
+        g_pendingHi = 1e9;
+        st->target = std::move(target);
+        st->title = std::move(title);
+        st->callback = std::move(callback);
+        return st;
+    }
+
+    // wanted[] (and listPos[]) are filled in: find the star levels first (one request, kept for days),
+    // then the demons
+    void begin(std::shared_ptr<BuildState> st) {
+        st->starPick.assign(st->wanted.size(), -1);
+        st->listPos.resize(st->wanted.size(), 0);
+
+        bool anyStar = false;
+        for (double w : st->wanted) {
+            if (!levelscale::isDemon(w)) anyStar = true;
+        }
+        if (!anyStar) {
+            withSheet(st);
+            return;
+        }
+
+        gdfetch::rated([st](bool ok, std::vector<gdfetch::Info> pool) {
+            if (!ok || pool.empty()) {
+                st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
+                return;
+            }
+            st->pool = std::move(pool);
+            std::set<int> used = st->avoid;
+            if (st->target) used.insert(st->target->id);
+            for (size_t i = 0; i < st->wanted.size(); i++) {
+                if (levelscale::isDemon(st->wanted[i])) continue;
+                int pick = pickStar(st->pool, st->wanted[i], used, st->lo, st->hi);
+                st->starPick[i] = pick;
+                if (pick >= 0) used.insert(st->pool[static_cast<size_t>(pick)].id);
+            }
+            withSheet(st);
+        });
+    }
+}
+
 void builder::ladder(double from, double to, int count, std::optional<TrailLevel> target,
                      std::string title, TrailCallback callback) {
-    auto st = std::make_shared<BuildState>();
-    st->avoid = std::move(pendingAvoid());
-    pendingAvoid().clear();
-    st->lo = g_pendingLo;
-    st->hi = g_pendingHi;
-    g_pendingLo = -1e9;
-    g_pendingHi = 1e9;
-    st->target = target;
-    st->title = std::move(title);
-    st->callback = std::move(callback);
+    auto st = newState(target, std::move(title), std::move(callback));
 
     if (from > to) std::swap(from, to);
     from = std::max(from, levelscale::kLowest);
@@ -233,31 +308,16 @@ void builder::ladder(double from, double to, int count, std::optional<TrailLevel
         }
         st->wanted.push_back(levelscale::unstretch(z));
     }
-    st->starPick.assign(st->wanted.size(), -1);
+    begin(st);
+}
 
-    bool anyStar = false;
-    for (double w : st->wanted) {
-        if (!levelscale::isDemon(w)) anyStar = true;
+void builder::compose(std::vector<Slot> slots, std::shared_ptr<demonlist::Table> list, std::optional<TrailLevel> target,
+                      std::string title, TrailCallback callback) {
+    auto st = newState(std::move(target), std::move(title), std::move(callback));
+    st->list = std::move(list);
+    for (auto const& slot : slots) {
+        st->wanted.push_back(slot.rating);
+        st->listPos.push_back(st->list ? slot.listPos : 0);
     }
-    if (!anyStar) {
-        withSheet(st);
-        return;
-    }
-
-    gdfetch::rated([st](bool ok, std::vector<gdfetch::Info> pool) {
-        if (!ok || pool.empty()) {
-            st->callback(false, {}, "Geometry Dash's servers didn't answer. Try again in a moment.");
-            return;
-        }
-        st->pool = std::move(pool);
-        std::set<int> used = st->avoid;
-        if (st->target) used.insert(st->target->id);
-        for (size_t i = 0; i < st->wanted.size(); i++) {
-            if (levelscale::isDemon(st->wanted[i])) continue;
-            int pick = pickStar(st->pool, st->wanted[i], used, st->lo, st->hi);
-            st->starPick[i] = pick;
-            if (pick >= 0) used.insert(st->pool[static_cast<size_t>(pick)].id);
-        }
-        withSheet(st);
-    });
+    begin(st);
 }

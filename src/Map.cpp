@@ -1202,6 +1202,8 @@ namespace {
         void openOptions(int index) {
             int n = static_cast<int>(m_trail.levels.size());
             if (index < 0 || index >= n || m_busyChange) return;
+            // a locked level can't be rerolled or skipped: you haven't reached it yet
+            if (index < static_cast<int>(m_stops.size()) && m_stops[index].vis == Vis::Locked) return;
             if (m_optionsFor == index) {
                 this->clearOptions();
                 return;

@@ -8,7 +8,7 @@ It adds a **Trail** button to the Create menu page: bottom row, second to last, 
 
 | Button | What it does |
 | --- | --- |
-| Your Trail | A tall floating-island mountain you scroll up: about a hundred levels climbing from your level (2 stars for new players) up to a Demon List level around #150 or easier. It is kept between visits (press New on the map for a fresh one). Each level unlocks after you beat the one before it. |
+| Your Trail | A tall floating-island mountain you scroll up: a long climb from your level (2 stars for new players) up to the top of the Demon List (#1). It is kept between visits (press New on the map for a fresh one). Each level unlocks after you beat the one before it. |
 | Custom Trail | Builds a trail of 3 to 25 levels up to any rated level whose ID you type, for example "Bloodbath Trail". Saved automatically. |
 | Saved Trails | Your saved trails and your progress in each. |
 | Stats | A full screen with your level badge and a chart of beaten levels per star band and demon tier. and Recheck. |

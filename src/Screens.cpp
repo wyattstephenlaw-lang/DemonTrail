@@ -1205,6 +1205,8 @@ namespace {
         std::vector<int> m_beatenIds, m_shown;
         int m_current = 0;
         int m_ticket = 0;
+        int m_myRank = -1;       // -1 until you have a rank
+        double m_myLevel = 0.0;
 
         bool init() override {
             if (!CCLayer::init()) return false;
@@ -1333,6 +1335,19 @@ namespace {
                 y -= 17.f;
             }
 
+            // watch the rank-up animation again
+            if (level > 0.0) {
+                m_myRank = mine;
+                m_myLevel = level;
+                auto menu = CCMenu::create();
+                menu->setPosition({0.f, 0.f});
+                auto replay = ui::pillButton("Replay rank-up", {150.f, 30.f}, ui::rankColorFor(mine), this,
+                    menu_selector(RanksLayer::onReplay), 0.5f);
+                replay->setPosition({rx, top - 170.f});
+                menu->addChild(replay);
+                this->addChild(menu, 3);
+            }
+
             // a level to beat next
             m_top = top;
             m_rx = rx;
@@ -1431,6 +1446,9 @@ namespace {
             if (m_current > 0) ui::openLevelSearch(std::to_string(m_current));
         }
         void onAnother(CCObject*) { this->findNext(); }
+        void onReplay(CCObject*) {
+            if (m_myRank >= 0) rankup::show(m_myRank, "", false, m_myLevel);
+        }
         void onBack(CCObject*) { this->keyBackClicked(); }
         void keyBackClicked() override { ui::popLayer(); }
     };
