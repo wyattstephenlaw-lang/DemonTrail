@@ -1,5 +1,4 @@
 #include "Popups.hpp"
-#include "Choose.hpp"
 #include "Flows.hpp"
 #include "Scan.hpp"
 #include "Screens.hpp"
@@ -137,33 +136,26 @@ namespace {
         bool m_busy = false;
 
         bool init() {
-            if (!Popup::init(340.f, 240.f)) return false;
+            if (!Popup::init(340.f, 200.f)) return false;
             this->setTitle("Custom Trail");
 
-            auto hint = CCLabelBMFont::create("Pick the level you want to train for", "goldFont.fnt");
-            hint->setScale(0.55f);
-            m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 78));
-
-            auto chooseBtn = ui::textButton("Choose Level", 160, this, menu_selector(CustomPopup::onChoose), "GJ_button_01.png", 0.85f, 32.f);
-            m_buttonMenu->addChildAtPosition(chooseBtn, Anchor::Center, ccp(0, 46));
-
-            auto orLabel = CCLabelBMFont::create("or type its level ID", "goldFont.fnt");
-            orLabel->setScale(0.45f);
-            m_mainLayer->addChildAtPosition(orLabel, Anchor::Center, ccp(0, 14));
+            auto hint = CCLabelBMFont::create("Type the ID of the level you want to train for", "goldFont.fnt");
+            hint->setScale(0.5f);
+            m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, 52));
 
             m_input = TextInput::create(220.f, "Level ID", "bigFont.fnt");
             m_input->setFilter("0123456789");
             m_input->setMaxCharCount(9);
-            m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0, -12));
+            m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0, 18));
 
             m_lengthLabel = CCLabelBMFont::create("", "chatFont.fnt");
             m_lengthLabel->setScale(0.7f);
             m_lengthLabel->setColor({210, 210, 210});
-            m_mainLayer->addChildAtPosition(m_lengthLabel, Anchor::Center, ccp(0, -42));
+            m_mainLayer->addChildAtPosition(m_lengthLabel, Anchor::Center, ccp(0, -16));
             this->showLength();
 
             auto go = ui::textButton("Make Trail", 120, this, menu_selector(CustomPopup::onGo), "GJ_button_01.png", 0.8f, 30.f);
-            m_buttonMenu->addChildAtPosition(go, Anchor::Center, ccp(0, -78));
+            m_buttonMenu->addChildAtPosition(go, Anchor::Center, ccp(0, -56));
 
             // a small settings button in the corner, for choosing the number of levels yourself
             CCSprite* gear = CCSprite::createWithSpriteFrameName("GJ_optionsBtn02_001.png");
@@ -199,12 +191,6 @@ namespace {
         void onSettings(CCObject*) {
             Ref<CustomPopup> self = this;
             if (auto p = LengthPopup::create([self]() { if (self->getParent()) self->showLength(); })) p->show();
-        }
-
-        void onChoose(CCObject*) {
-            // close this window and open the Choose screen; the level you pick comes back to the Trail page
-            this->onClose(nullptr);
-            screens::showPicker();
         }
 
         void onGo(CCObject*) {

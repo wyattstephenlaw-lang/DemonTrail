@@ -8,7 +8,6 @@
 #include "Scan.hpp"
 #include "Scenery.hpp"
 #include "Builder.hpp"
-#include "Choose.hpp"
 #include "Timer.hpp"
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
@@ -507,18 +506,6 @@ namespace {
         void onEnter() override {
             CCLayer::onEnter();
             if (m_rankName) this->refresh(); // your level may have changed on the Stats screen
-
-            // back from GD's search with a level chosen for a Custom Trail
-            int chosen = choose::take();
-            if (chosen > 0) {
-                Ref<HubLayer> self = this;
-                timer::after(0.15f, [self, chosen]() {
-                    if (!self->getParent()) return;
-                    self->begin([chosen](flows::Done done) {
-                        flows::customFromText(std::to_string(chosen), flows::savedLength(), std::move(done));
-                    });
-                });
-            }
         }
     };
 

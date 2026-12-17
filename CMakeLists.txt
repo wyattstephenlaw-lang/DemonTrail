@@ -30,7 +30,6 @@ add_library(${PROJECT_NAME} SHARED
     src/ThemeArt.cpp
     src/Map.cpp
     src/Popups.cpp
-    src/Picker.cpp
     src/Hooks.cpp
 )
 
