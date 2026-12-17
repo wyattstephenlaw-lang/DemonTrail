@@ -1094,29 +1094,14 @@ namespace {
             head->setPosition({lx, cy + 88.f});
             m_dynamic->addChild(head, 2);
 
-            auto tint = level > 0.0 ? ui::tierColor(level) : ccColor3B{150, 150, 160};
+            int badgeRank = level > 0.0 ? ui::rankIndex(level) : 0;
+            auto tint = level > 0.0 ? ui::rankColorFor(badgeRank) : ccColor3B{150, 150, 160};
             auto badge = CCDrawNode::create();
             CCPoint bc = {lx, cy + 36.f};
-            auto ring = [&](float r, ccColor4F c) {
-                std::vector<CCPoint> p;
-                for (int i = 0; i < 36; i++) {
-                    float a = 6.2831853f * static_cast<float>(i) / 36.f;
-                    p.push_back(ccp(bc.x + std::cos(a) * r, bc.y + std::sin(a) * r));
-                }
-                badge->drawPolygon(p.data(), 36, c, 0.f, ccColor4F{0.f, 0.f, 0.f, 0.f});
-            };
-            auto c4 = [](ccColor3B c, float lift, float a) {
-                auto up = [&](GLubyte v) { return std::clamp(v / 255.f + lift, 0.f, 1.f); };
-                return ccColor4F{up(c.r), up(c.g), up(c.b), a};
-            };
-            ring(41.f, ccColor4F{0.f, 0.f, 0.f, 0.35f});
-            ring(39.f, ccColor4F{0.f, 0.f, 0.f, 1.f});
-            ring(36.f, c4(tint, -0.15f, 1.f));
-            ring(32.5f, c4(tint, 0.f, 1.f));
-            ring(26.f, c4(tint, 0.14f, 1.f));
+            medal::paint(badge, bc, tint, 36.f, badgeRank);
             m_dynamic->addChild(badge, 1);
 
-            auto number = ui::fitLabel(level > 0.0 ? ui::tierShort(level) : std::string("-"), "bigFont.fnt", 0.6f, 56.f);
+            auto number = ui::fitLabel(level > 0.0 ? ui::tierNumber(level) : std::string("-"), "bigFont.fnt", 0.6f, 40.f);
             number->setPosition(bc);
             m_dynamic->addChild(number, 2);
 
@@ -1274,7 +1259,7 @@ namespace {
             for (int i = 0; i < count; i++) {
                 int rank = count - 1 - i;
                 float y = cy + panelH / 2.f - 6.f - rowH * (static_cast<float>(i) + 0.5f);
-                auto tint = ui::tierColor(std::max(2.0, ui::rankFrom(rank)) + 0.5);
+                auto tint = ui::rankColorFor(rank);
                 bool here = rank == mine;
                 if (here) {
                     auto band = CCDrawNode::create();
@@ -1307,7 +1292,7 @@ namespace {
             float top = cy + panelH / 2.f;
             std::string rankText = level > 0.0 ? ui::rankName(mine) : ui::rankName(0);
             auto head = ui::fitLabel(rankText, "bigFont.fnt", 0.6f, rightW - 24.f);
-            if (level > 0.0) head->setColor(ui::tierColor(level));
+            if (level > 0.0) head->setColor(ui::rankColorFor(mine));
             head->setPosition({rx, top - 20.f});
             this->addChild(head, 2);
             if (level > 0.0) {
@@ -1358,7 +1343,6 @@ namespace {
             m_aim = std::clamp(m_aim, levelscale::kLowest, levelscale::kHighest);
             m_beatenIds.clear();
             for (auto const& b : beaten) if (b.id > 0) m_beatenIds.push_back(b.id);
-            this->findNext();
         }
 
         // ---- the recommended level

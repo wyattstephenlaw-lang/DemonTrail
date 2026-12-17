@@ -10,6 +10,8 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Medals** change shape as your rank rises, and the number inside is your tier. Main screen tiles no longer have captions.
 - Choose screen: pick any kind of demon too (Easy, Medium, Hard, Insane, Extreme), or a GDDL tier range.
 - The trail map's sky is calmer: a simple gradient and clouds.
+- The Rank page matches the main screen (same medal, same colour), and the "next level to beat" box is gone.
+- The Choose screen shows its results four at a time with page arrows, instead of a scrolling list.
 - Buttons and panels are drawn properly now, so nothing stretches or overlaps.
 - **Custom Trail options** (the gear): choose how hard the first level is. The trail then climbs steadily from there to your goal, at any length.
 - Cleaner buttons: no more overlapping rows of buttons, thinner borders, a tidier Startpos button.

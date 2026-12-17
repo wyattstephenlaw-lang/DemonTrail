@@ -6,7 +6,6 @@
 #include "Ui.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Notification.hpp>
-#include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <algorithm>
 #include <map>
@@ -64,6 +63,8 @@ namespace {
         std::string m_query;
         int m_page = 0;
         bool m_more = false;
+        size_t m_slice = 0;      // which four of the ten levels are on screen
+        bool m_wantLast = false; // after going back a page, show its last four
         bool m_cancelled = false;
         bool m_waiting = false;
         float m_W = 0.f, m_H = 0.f;
@@ -282,57 +283,65 @@ namespace {
             return r;
         }
 
+        // a page from the game holds 10 levels; four are shown at a time, so there is no scrolling list to go wrong
+        static constexpr size_t kPerSlice = 4;
+
         void showRows(std::vector<Row> rows, bool more) {
             m_rows = std::move(rows);
             m_more = more;
+            size_t slices = std::max<size_t>(1, (m_rows.size() + kPerSlice - 1) / kPerSlice);
+            m_slice = m_wantLast ? slices - 1 : 0;
+            m_wantLast = false;
+            this->drawSlice();
+            if (m_rows.empty()) m_note->setString("No levels found.");
+        }
+
+        void drawSlice() {
             m_listHolder->removeAllChildrenWithCleanup(true);
             float listTop = m_H - 146.f, listBottom = 44.f;
-            float viewH = listTop - listBottom - 8.f;
-            float rowH = 34.f, rowW = 388.f;
+            float rowH = 31.f, rowW = 388.f;
+            float x0 = m_W / 2.f - rowW / 2.f;
 
-            auto scroll = ScrollLayer::create(CCSize{rowW, viewH});
-            scroll->setPosition({m_W / 2.f - rowW / 2.f, listBottom + 4.f});
-            float total = std::max(viewH, rowH * static_cast<float>(m_rows.size()));
-            scroll->m_contentLayer->setContentSize({rowW, total});
-
+            auto box = CCNode::create();
+            box->setPosition({x0, 0.f});
+            m_listHolder->addChild(box);
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
-            menu->setContentSize({rowW, total});
-            scroll->m_contentLayer->addChild(menu, 2);
-            auto art = CCNode::create();
-            scroll->m_contentLayer->addChild(art, 1);
+            box->addChild(menu, 2);
 
-            for (size_t i = 0; i < m_rows.size(); i++) {
+            size_t first = m_slice * kPerSlice;
+            for (size_t k = 0; k < kPerSlice && first + k < m_rows.size(); k++) {
+                size_t i = first + k;
                 auto const& r = m_rows[i];
-                float y = total - rowH * (static_cast<float>(i) + 0.5f);
+                float y = listTop - 4.f - rowH * (static_cast<float>(k) + 0.5f);
                 bool ok = !r.platformer && !r.autoLevel && (r.demon || (r.stars >= 2 && r.stars <= 9));
 
                 auto strip = ui::roundPanel({rowW - 4.f, rowH - 4.f}, {20, 36, 90}, 150, 7.f);
                 strip->setPosition({rowW / 2.f, y});
-                art->addChild(strip);
+                box->addChild(strip, 1);
 
                 auto dot = CCDrawNode::create();
                 auto tint = r.rating > 0.0 ? ui::tierColor(r.rating) : ccColor3B{150, 156, 170};
                 draw::disc(dot, ccp(18.f, y), 9.f, draw::col(0, 0, 0), 20);
                 draw::disc(dot, ccp(18.f, y), 7.4f, draw::col3(tint), 20);
-                art->addChild(dot);
+                box->addChild(dot, 1);
 
                 auto name = ui::fitLabel(r.name, "bigFont.fnt", 0.42f, 190.f);
                 name->setAnchorPoint({0.f, 0.5f});
                 name->setPosition({34.f, y + 6.f});
-                art->addChild(name);
+                box->addChild(name, 1);
                 auto by = ui::fitLabel("by " + r.creator, "chatFont.fnt", 0.6f, 190.f);
                 by->setAnchorPoint({0.f, 0.5f});
                 by->setColor({200, 208, 228});
                 by->setPosition({34.f, y - 8.f});
-                art->addChild(by);
+                box->addChild(by, 1);
 
                 std::string what = r.platformer ? "Platformer" : r.autoLevel ? "Auto" : r.rating > 0.0 ? ui::tierShort(r.rating)
                                  : r.demon ? "Demon" : "Unrated";
                 auto diff = ui::fitLabel(what, "goldFont.fnt", 0.42f, 84.f);
                 diff->setPosition({262.f, y});
                 if (r.rating > 0.0) diff->setColor(tint);
-                art->addChild(diff);
+                box->addChild(diff, 1);
 
                 auto pick = ui::pillButton("Choose", {62.f, 22.f}, ok ? ccColor3B{110, 220, 50} : ccColor3B{110, 110, 110},
                     this, menu_selector(PickerLayer::onPick), 0.5f);
@@ -340,13 +349,14 @@ namespace {
                 pick->setPosition({rowW - 40.f, y});
                 menu->addChild(pick);
             }
-            m_listHolder->addChild(scroll);
-            scroll->scrollToTop();
+            (void)listBottom;
 
-            m_left->setVisible(m_page > 0);
-            m_right->setVisible(more);
-            m_pageLabel->setString((m_page > 0 || more) ? fmt::format("Page {}", m_page + 1).c_str() : "");
-            if (m_rows.empty()) m_note->setString("No levels found.");
+            bool lastSlice = (m_slice + 1) * kPerSlice >= m_rows.size();
+            bool canBack = m_slice > 0 || m_page > 0;
+            bool canNext = !lastSlice || m_more;
+            m_left->setVisible(canBack);
+            m_right->setVisible(canNext);
+            m_pageLabel->setString((canBack || canNext) ? fmt::format("Page {}", m_page * 3 + static_cast<int>(m_slice) + 1).c_str() : "");
         }
 
     public:
@@ -412,14 +422,23 @@ namespace {
         }
 
         void onLeft(CCObject*) {
-            if (m_page > 0) {
+            if (m_slice > 0) {
+                m_slice--;
+                this->drawSlice();
+            } else if (m_page > 0) {
                 m_page--;
+                m_wantLast = true;
                 this->reload();
             }
         }
         void onRight(CCObject*) {
-            m_page++;
-            this->reload();
+            if ((m_slice + 1) * kPerSlice < m_rows.size()) {
+                m_slice++;
+                this->drawSlice();
+            } else if (m_more) {
+                m_page++;
+                this->reload();
+            }
         }
 
         void onPick(CCObject* sender) {

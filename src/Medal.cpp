@@ -83,7 +83,7 @@ void medal::paint(CCDrawNode* node, CCPoint at, ccColor3B tint, float radius, in
     // a shine across the top
     draw::poly(node, {ccp(at.x - R * 0.42f, at.y + R * 0.62f), ccp(at.x + R * 0.18f, at.y + R * 0.62f),
                       ccp(at.x + R * 0.02f, at.y + R * 0.22f), ccp(at.x - R * 0.58f, at.y + R * 0.22f)},
-               draw::col(255, 255, 255, 38));
+               draw::soft(255, 255, 255, 38));
 
     // gems on the highest ranks
     if (rank >= 11) {

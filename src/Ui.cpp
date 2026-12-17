@@ -46,7 +46,7 @@ CCMenuItemSpriteExtra* ui::pillButton(char const* text, CCSize size, ccColor3B c
     draw::roundRect(d, 0.f, 0.f, w, h, r, draw::col(0, 0, 0));                                   // the black edge
     draw::roundRect(d, 1.5f, 1.5f, w - 1.5f, h - 1.5f, r - 1.f, draw::col3(base));               // the darker lower lip
     draw::roundRect(d, 1.5f, 3.6f, w - 1.5f, h - 1.5f, r - 1.f, draw::col3(color));              // the face
-    draw::roundRect(d, 3.5f, h * 0.52f, w - 3.5f, h - 3.5f, std::max(1.f, r - 2.f), draw::col(255, 255, 255, 40)); // a little shine
+    draw::roundRect(d, 3.5f, h * 0.52f, w - 3.5f, h - 3.5f, std::max(1.f, r - 2.f), draw::soft(255, 255, 255, 40)); // a little shine
     holder->addChild(d, 0);
     auto label = CCLabelBMFont::create(text, "goldFont.fnt");
     float lw = std::max(1.f, label->getContentSize().width);

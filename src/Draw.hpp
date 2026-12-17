@@ -22,6 +22,14 @@ inline cocos2d::ccColor4F col3(cocos2d::ccColor3B c, float lighten = 0.f, float 
 }
 
 inline void poly(cocos2d::CCDrawNode* node, Pts pts, cocos2d::ccColor4F color) {
+    // two identical neighbouring points make the game draw a stray spike, so drop repeats
+    Pts clean;
+    for (auto const& q : pts) {
+        if (!clean.empty() && std::abs(clean.back().x - q.x) < 0.01f && std::abs(clean.back().y - q.y) < 0.01f) continue;
+        clean.push_back(q);
+    }
+    while (clean.size() > 1 && std::abs(clean.back().x - clean.front().x) < 0.01f && std::abs(clean.back().y - clean.front().y) < 0.01f) clean.pop_back();
+    pts = std::move(clean);
     if (pts.size() < 3) return;
     node->drawPolygon(pts.data(), static_cast<unsigned int>(pts.size()), color, 0.f, cocos2d::ccColor4F{0.f, 0.f, 0.f, 0.f});
 }
@@ -79,9 +87,15 @@ inline void fanFill(cocos2d::CCDrawNode* node, cocos2d::CCPoint center, Pts cons
     for (size_t i = 0; i + 1 < ring.size(); i++) poly(node, {center, ring[i], ring[i + 1]}, color);
 }
 
+// A see-through colour for the game's drawing nodes, which expect the colour already multiplied by its alpha.
+inline cocos2d::ccColor4F soft(int r, int g, int b, int a) {
+    float k = a / 255.f;
+    return cocos2d::ccColor4F{r / 255.f * k, g / 255.f * k, b / 255.f * k, k};
+}
+
 // A rounded rectangle as one convex polygon. Real corners (not stretched pictures), so it looks right at any size.
 inline Pts roundRectPts(float x0, float y0, float x1, float y1, float r, int segs = 6) {
-    r = std::max(0.5f, std::min(r, std::min(x1 - x0, y1 - y0) / 2.f));
+    r = std::max(0.5f, std::min(r, std::min(x1 - x0, y1 - y0) / 2.f - 0.05f));
     Pts p;
     struct Corner { float cx, cy, a0; };
     Corner cs[4] = {{x1 - r, y0 + r, -90.f}, {x1 - r, y1 - r, 0.f}, {x0 + r, y1 - r, 90.f}, {x0 + r, y0 + r, 180.f}};
