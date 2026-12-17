@@ -1221,6 +1221,7 @@ namespace {
             this->addChild(title, 3);
 
             this->build();
+            this->findNext();
             return true;
         }
 
@@ -1341,9 +1342,9 @@ namespace {
                 m_myLevel = level;
                 auto menu = CCMenu::create();
                 menu->setPosition({0.f, 0.f});
-                auto replay = ui::pillButton("Replay rank-up", {150.f, 30.f}, ui::rankColorFor(mine), this,
-                    menu_selector(RanksLayer::onReplay), 0.5f);
-                replay->setPosition({rx, top - 170.f});
+                auto replay = ui::pillButton("Replay", {70.f, 20.f}, ui::rankColorFor(mine), this,
+                    menu_selector(RanksLayer::onReplay), 0.42f);
+                replay->setPosition({rx + rightW / 2.f - 46.f, top - 18.f});
                 menu->addChild(replay);
                 this->addChild(menu, 3);
             }

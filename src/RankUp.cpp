@@ -34,6 +34,9 @@ namespace {
         bool m_first = true;
         float m_medalY = 38.f;
         CCNode* m_cont = nullptr;
+        CCNode* m_heading = nullptr;
+        CCNode* m_glow = nullptr;
+        bool m_embers = false;
 
         void playSound(char const* file) {
             if (Mod::get()->getSettingValue<bool>("sounds")) FMODAudioEngine::sharedEngine()->playEffect(file);
@@ -51,9 +54,86 @@ namespace {
             return node;
         }
 
+        // the whole scene jolts: `amp` pixels at first, dying away over `steps` jolts, ending exactly where it began
+        void shake(float amp, int steps, float stepTime = 0.035f) {
+            CCFiniteTimeAction* seq = nullptr;
+            float accX = 0.f, accY = 0.f;
+            for (int i = 0; i < steps; i++) {
+                float fade = 1.f - static_cast<float>(i) / static_cast<float>(steps);
+                float dx = (CCRANDOM_0_1() - 0.5f) * 2.f * amp * fade;
+                float dy = (CCRANDOM_0_1() - 0.5f) * 2.f * amp * fade;
+                accX += dx;
+                accY += dy;
+                auto step = CCMoveBy::create(stepTime, {dx, dy});
+                seq = seq ? static_cast<CCFiniteTimeAction*>(CCSequence::createWithTwoActions(seq, step)) : step;
+            }
+            if (!seq) return;
+            seq = CCSequence::createWithTwoActions(seq, CCMoveBy::create(stepTime, {-accX, -accY}));
+            m_stage->runAction(seq);
+        }
+
+        // a flash over the whole screen
+        void screenFlash(GLubyte strength, float time) {
+            auto win = CCDirector::get()->getWinSize();
+            auto layer = CCLayerColor::create(ccc4(255, 255, 255, strength), win.width, win.height);
+            layer->setZOrder(100);
+            this->addChild(layer);
+            layer->runAction(CCSequence::create(CCFadeOut::create(time), CCRemoveSelf::create(), nullptr));
+        }
+
+        // sparks rushing in from every side towards the medal while it is still up in the air
+        void chargeUp() {
+            for (int i = 0; i < 46; i++) {
+                float a = CCRANDOM_0_1() * 6.2831853f;
+                float r = 150.f + CCRANDOM_0_1() * 90.f;
+                auto spark = glowSprite("fx_sparkle.png"_spr, i % 3 == 0 ? ccColor3B{255, 255, 255} : m_tint, 0, 0.3f + CCRANDOM_0_1() * 0.25f);
+                if (!spark) continue;
+                spark->setPosition({std::cos(a) * r, m_medalY + std::sin(a) * r * 0.75f});
+                m_stage->addChild(spark, 6);
+                float delay = CCRANDOM_0_1() * 0.55f;
+                spark->runAction(CCSequence::create(CCDelayTime::create(delay),
+                    CCSpawn::create(CCEaseIn::create(CCMoveTo::create(0.7f, {0.f, m_medalY}), 2.2f),
+                        CCSequence::create(CCFadeIn::create(0.15f), CCDelayTime::create(0.3f), CCFadeOut::create(0.25f), nullptr), nullptr),
+                    CCRemoveSelf::create(), nullptr));
+            }
+            // a glow that swells where the medal is about to land
+            if (auto swell = glowSprite("fx_glow.png"_spr, m_tint, 0, 0.3f)) {
+                swell->setPosition({0.f, m_medalY});
+                m_stage->addChild(swell, 3);
+                swell->runAction(CCSequence::create(
+                    CCSpawn::create(CCEaseIn::create(CCScaleTo::create(1.2f, 3.2f), 2.f), CCFadeTo::create(1.2f, 230), nullptr),
+                    CCFadeOut::create(0.1f), CCRemoveSelf::create(), nullptr));
+            }
+            // a low rumble that grows
+            this->shake(1.2f, 8, 0.05f);
+            Ref<RankUpPopup> self = this;
+            timer::after(0.4f, [self]() { if (self->getParent()) self->shake(2.2f, 10, 0.04f); });
+            timer::after(0.8f, [self]() { if (self->getParent()) self->shake(3.4f, 10, 0.04f); });
+        }
+
+        // glowing embers keep drifting up around the medal until you press Continue
+        void ember() {
+            if (!this->getParent()) return;
+            for (int i = 0; i < 2; i++) {
+                auto spark = glowSprite("fx_sparkle.png"_spr, i == 0 ? m_tint : ccColor3B{255, 235, 150}, 0, 0.18f + CCRANDOM_0_1() * 0.15f);
+                if (!spark) continue;
+                float x = (CCRANDOM_0_1() - 0.5f) * 340.f;
+                spark->setPosition({x, -130.f});
+                m_stage->addChild(spark, 4);
+                float rise = 170.f + CCRANDOM_0_1() * 120.f;
+                float life = 1.8f + CCRANDOM_0_1() * 1.2f;
+                spark->runAction(CCSpawn::create(
+                    CCMoveBy::create(life, {(CCRANDOM_0_1() - 0.5f) * 50.f, rise}),
+                    CCSequence::create(CCFadeTo::create(0.3f, 220), CCDelayTime::create(life - 0.9f), CCFadeOut::create(0.6f), nullptr), nullptr));
+                spark->runAction(CCSequence::create(CCDelayTime::create(life), CCRemoveSelf::create(), nullptr));
+            }
+            Ref<RankUpPopup> self = this;
+            timer::after(0.1f, [self]() { self->ember(); });
+        }
+
         void confetti() {
             ccColor3B palette[6] = {m_tint, {255, 255, 255}, {255, 220, 70}, {255, 110, 150}, {90, 230, 255}, {150, 255, 110}};
-            for (int i = 0; i < 70; i++) {
+            for (int i = 0; i < 130; i++) {
                 auto piece = CCLayerColor::create(ccc4(palette[i % 6].r, palette[i % 6].g, palette[i % 6].b, 255), 5.f + CCRANDOM_0_1() * 4.f, 3.f + CCRANDOM_0_1() * 3.f);
                 piece->ignoreAnchorPointForPosition(false);
                 piece->setAnchorPoint({0.5f, 0.5f});
@@ -75,24 +155,41 @@ namespace {
         }
 
         void shockwave() {
-            for (int i = 0; i < 3; i++) {
-                if (auto ring = glowSprite("fx_ring.png"_spr, i == 0 ? ccColor3B{255, 255, 255} : m_tint, 230, 0.15f)) {
+            for (int i = 0; i < 5; i++) {
+                if (auto ring = glowSprite("fx_ring.png"_spr, i % 2 == 0 ? ccColor3B{255, 255, 255} : m_tint, 240, 0.15f)) {
                     ring->setPosition({0.f, m_medalY});
                     m_stage->addChild(ring, 20);
-                    ring->runAction(CCSequence::create(CCDelayTime::create(0.12f * static_cast<float>(i)),
-                        CCSpawn::create(CCEaseOut::create(CCScaleTo::create(0.9f, 4.2f), 2.f), CCFadeOut::create(0.9f), nullptr),
+                    ring->runAction(CCSequence::create(CCDelayTime::create(0.1f * static_cast<float>(i)),
+                        CCSpawn::create(CCEaseOut::create(CCScaleTo::create(1.1f, 6.5f), 2.f), CCFadeOut::create(1.1f), nullptr),
                         CCRemoveSelf::create(), nullptr));
                 }
             }
             if (auto flash = glowSprite("fx_glow.png"_spr, {255, 255, 255}, 255, 3.f)) {
                 flash->setPosition({0.f, m_medalY});
                 m_stage->addChild(flash, 25);
-                flash->runAction(CCSequence::create(CCFadeOut::create(0.45f), CCRemoveSelf::create(), nullptr));
+                flash->runAction(CCSequence::create(CCFadeOut::create(0.5f), CCRemoveSelf::create(), nullptr));
             }
-            // a little screen shake
-            m_stage->runAction(CCSequence::create(
-                CCMoveBy::create(0.03f, {6.f, 4.f}), CCMoveBy::create(0.05f, {-12.f, -8.f}), CCMoveBy::create(0.05f, {10.f, 6.f}),
-                CCMoveBy::create(0.05f, {-8.f, -4.f}), CCMoveBy::create(0.05f, {4.f, 2.f}), CCMoveBy::create(0.04f, {0.f, 0.f}), nullptr));
+            // a pillar of light shooting up and down, and a streak across
+            if (auto pillar = glowSprite("fx_glow.png"_spr, m_tint, 255, 1.f)) {
+                pillar->setPosition({0.f, m_medalY});
+                pillar->setScaleX(0.7f);
+                pillar->setScaleY(0.5f);
+                m_stage->addChild(pillar, 22);
+                pillar->runAction(CCSequence::create(
+                    CCSpawn::create(CCEaseOut::create(CCScaleTo::create(0.9f, 0.25f, 14.f), 2.f), CCFadeOut::create(0.9f), nullptr),
+                    CCRemoveSelf::create(), nullptr));
+            }
+            if (auto streak = glowSprite("fx_glow.png"_spr, {255, 255, 255}, 255, 1.f)) {
+                streak->setPosition({0.f, m_medalY});
+                streak->setScaleX(1.f);
+                streak->setScaleY(0.4f);
+                m_stage->addChild(streak, 23);
+                streak->runAction(CCSequence::create(
+                    CCSpawn::create(CCEaseOut::create(CCScaleTo::create(0.8f, 16.f, 0.12f), 2.f), CCFadeOut::create(0.8f), nullptr),
+                    CCRemoveSelf::create(), nullptr));
+            }
+            this->screenFlash(235, 0.7f);
+            this->shake(15.f, 14);
         }
 
         void revealName(float delay) {
@@ -105,16 +202,38 @@ namespace {
             m_stage->addChild(name, 12);
             if (auto kids = name->getChildren()) {
                 int i = 0;
+                auto size = name->getContentSize();
                 for (auto child : CCArrayExt<CCNode*>(kids)) {
                     auto letter = typeinfo_cast<CCSprite*>(child);
                     if (!letter) continue;
                     letter->setOpacity(0);
-                    letter->setScale(2.2f);
-                    float t = delay + 0.09f * static_cast<float>(i++);
+                    letter->setScale(3.4f);
+                    float t = delay + 0.12f * static_cast<float>(i);
                     letter->runAction(CCSequence::create(CCDelayTime::create(t),
-                        CCSpawn::create(CCFadeIn::create(0.06f), CCEaseBackOut::create(CCScaleTo::create(0.16f, 1.f)), nullptr), nullptr));
+                        CCSpawn::create(CCFadeIn::create(0.05f), CCEaseIn::create(CCScaleTo::create(0.14f, 1.f), 2.f), nullptr), nullptr));
+                    // every letter lands with a pop of sparks and a small jolt
+                    CCPoint at = ccp(name->getPositionX() + (letter->getPositionX() - size.width / 2.f) * scale,
+                                     name->getPositionY() + (letter->getPositionY() - size.height / 2.f) * scale);
+                    Ref<RankUpPopup> self = this;
+                    timer::after(t + 0.14f, [self, at]() {
+                        if (!self->getParent()) return;
+                        self->playSound("counter003.ogg");
+                        self->shake(3.5f, 4, 0.025f);
+                        for (int k = 0; k < 7; k++) {
+                            auto spark = glowSprite("fx_sparkle.png"_spr, k % 2 ? ccColor3B{255, 255, 255} : self->m_tint, 255, 0.22f);
+                            if (!spark) continue;
+                            spark->setPosition(at);
+                            self->m_stage->addChild(spark, 14);
+                            float ang = 6.2831853f * static_cast<float>(k) / 7.f + CCRANDOM_0_1();
+                            float sp = 22.f + CCRANDOM_0_1() * 22.f;
+                            spark->runAction(CCSpawn::create(CCEaseOut::create(CCMoveBy::create(0.5f, {std::cos(ang) * sp, std::sin(ang) * sp}), 2.f),
+                                CCFadeOut::create(0.5f), nullptr));
+                            spark->runAction(CCSequence::create(CCDelayTime::create(0.5f), CCRemoveSelf::create(), nullptr));
+                        }
+                    });
+                    i++;
                 }
-                float total = delay + 0.09f * static_cast<float>(i) + 0.2f;
+                float total = delay + 0.12f * static_cast<float>(i) + 0.3f;
                 this->runAction(CCSequence::create(CCDelayTime::create(total), CCCallFunc::create(this, callfunc_selector(RankUpPopup::onNameDone)), nullptr));
             }
         }
@@ -146,15 +265,15 @@ namespace {
             }
             beams->addChild(bd);
             beams->setScale(0.f);
-            beams->runAction(CCSequence::create(CCDelayTime::create(0.15f), CCEaseOut::create(CCScaleTo::create(0.5f, 1.f), 2.f), nullptr));
-            beams->runAction(CCRepeatForever::create(CCRotateBy::create(18.f, 360.f)));
+            beams->runAction(CCSequence::create(CCDelayTime::create(1.45f), CCEaseOut::create(CCScaleTo::create(0.7f, 1.35f), 2.f), nullptr));
+            beams->runAction(CCRepeatForever::create(CCRotateBy::create(11.f, 360.f)));
             m_stage->addChild(beams, 1);
 
             // a soft glow that breathes
             if (auto glow = glowSprite("fx_glow.png"_spr, m_tint, 170, 0.f)) {
                 glow->setPosition({0.f, m_medalY});
                 m_stage->addChild(glow, 2);
-                glow->runAction(CCRepeatForever::create(CCSequence::create(CCScaleTo::create(1.3f, 4.3f), CCScaleTo::create(1.3f, 3.6f), nullptr)));
+                m_glow = glow;
             }
 
             // the heading
@@ -163,17 +282,19 @@ namespace {
             heading->setPosition({0.f, 112.f});
             heading->setColor({255, 236, 140});
             m_stage->addChild(heading, 10);
-            heading->runAction(CCSequence::create(CCDelayTime::create(0.5f), CCEaseBackOut::create(CCScaleTo::create(0.3f, 0.85f)), nullptr));
+            m_heading = heading;
+
+            this->chargeUp();
 
             // the medal falls in from above, big, and lands with a bang
             m_medal = this->makeMedal();
             m_medal->setPosition({0.f, m_medalY});
-            m_medal->setScale(9.f);
+            m_medal->setScale(12.f);
             m_medal->setVisible(false);
             m_stage->addChild(m_medal, 8);
             m_medal->runAction(CCSequence::create(
-                CCDelayTime::create(0.6f), CCShow::create(),
-                CCEaseIn::create(CCScaleTo::create(0.45f, 1.f), 3.f),
+                CCDelayTime::create(1.3f), CCShow::create(),
+                CCEaseIn::create(CCScaleTo::create(0.5f, 1.f), 3.f),
                 CCCallFunc::create(this, callfunc_selector(RankUpPopup::onSlam)),
                 CCScaleTo::create(0.09f, 1.22f), CCScaleTo::create(0.12f, 1.f), nullptr));
 
@@ -203,13 +324,47 @@ namespace {
                 m_stage->addChild(flash, 40);
                 flash->runAction(CCSequence::create(CCFadeOut::create(0.6f), CCRemoveSelf::create(), nullptr));
             }
-            for (int i = 0; i < 6; i++) {
-                float dx = (i % 2 == 0 ? -1.f : 1.f) * (70.f + 40.f * static_cast<float>(i / 2));
-                float dy = m_medalY + 20.f + 22.f * static_cast<float>((i * 7) % 4);
+            int bursts = 8 + m_rank / 2;
+            for (int i = 0; i < bursts; i++) {
+                float dx = (i % 2 == 0 ? -1.f : 1.f) * (60.f + 36.f * static_cast<float>(i / 2));
+                float dy = m_medalY + 10.f + 26.f * static_cast<float>((i * 7) % 5);
                 Ref<RankUpPopup> self = this;
-                timer::after(0.35f + 0.28f * static_cast<float>(i), [self, dx, dy]() {
+                timer::after(0.3f + 0.24f * static_cast<float>(i), [self, dx, dy]() {
                     if (self->getParent()) self->firework(ccp(dx, dy));
                 });
+            }
+            // the heading crashes in
+            if (m_heading) {
+                m_heading->setScale(3.f);
+                m_heading->runAction(CCSequence::create(CCDelayTime::create(0.1f), CCEaseIn::create(CCScaleTo::create(0.16f, 0.85f), 2.f),
+                    CCScaleTo::create(0.06f, 1.05f), CCScaleTo::create(0.08f, 0.85f), nullptr));
+            }
+            // the glow behind the medal breathes from now on
+            if (m_glow) {
+                m_glow->setScale(7.f);
+                m_glow->runAction(CCEaseOut::create(CCScaleTo::create(0.5f, 4.4f), 2.f));
+                Ref<RankUpPopup> self = this;
+                timer::after(0.55f, [self]() {
+                    if (self->getParent() && self->m_glow) {
+                        self->m_glow->runAction(CCRepeatForever::create(CCSequence::create(CCScaleTo::create(1.2f, 4.6f), CCScaleTo::create(1.2f, 3.8f), nullptr)));
+                    }
+                });
+            }
+            // little stars circling the medal
+            auto orbit = CCNode::create();
+            orbit->setPosition({0.f, m_medalY});
+            for (int i = 0; i < 6; i++) {
+                if (auto star = glowSprite("fx_sparkle.png"_spr, i % 2 ? ccColor3B{255, 255, 255} : m_tint, 255, 0.5f)) {
+                    float a = 6.2831853f * static_cast<float>(i) / 6.f;
+                    star->setPosition({std::cos(a) * 66.f, std::sin(a) * 66.f});
+                    orbit->addChild(star);
+                }
+            }
+            m_stage->addChild(orbit, 9);
+            orbit->runAction(CCRepeatForever::create(CCRotateBy::create(5.f, -360.f)));
+            if (!m_embers) {
+                m_embers = true;
+                this->ember();
             }
         }
 

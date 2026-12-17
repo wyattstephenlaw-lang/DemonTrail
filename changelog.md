@@ -5,7 +5,7 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Your tier is the main thing on the Level Trails screen:** a big medal, your rank name, a bar towards the next rank and a card with the hardest level you have beaten.
 - **Tier-up popup** when beating a level raises your rank (only for levels that count: rated, with a star rating or GDDL tier).
 - **Your Trail is much longer now and climbs all the way to the top of the Demon List (#1).** It has as many levels as it needs: about 3 or more of each star difficulty (for new players), about 10 of each demon type (Easy, Medium, Hard, Insane), and Extreme Demons picked by their place on the list (4 for every 100 places, then one every 4 places from #100 and one every 3 from #50). Everyone's Your Trail is rebuilt once on this update, so progress on it starts over. The "Levels in Your Trail" setting is gone.
-- **Replay rank-up** button on the Rank page.
+- **Replay rank-up** button on the Rank page, and a much more dramatic rank-up animation: sparks rush in and the screen rumbles, the medal slams down with a flash, shaking, shockwaves, a pillar of light, confetti and more fireworks, and every letter of the rank name lands with its own burst.
 - **Settings reorganised** into Trails, Map look and Celebrations.
 - Locked levels can no longer be right-clicked or held.
 - **2-player levels can now be chosen as the goal of a Custom Trail.** They are still never picked for the levels on the way.
@@ -15,7 +15,7 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Medals** change shape as your rank rises, and the number inside is your tier. Main screen tiles no longer have captions.
 - Choose screen: pick any kind of demon too (Easy, Medium, Hard, Insane, Extreme), or a GDDL tier range.
 - The trail map's sky is calmer: a simple gradient and clouds.
-- The Rank page matches the main screen (same medal, same colour), and the "next level to beat" box is gone.
+- The Rank page matches the main screen (same medal, same colour), and still shows a recommended level to beat next.
 - The Choose screen shows its results four at a time with page arrows, instead of a scrolling list.
 - The Startpos button now shows on any demon's level page. Other levels only get it when they are on one of your trails.
 - Buttons and panels are drawn properly now, so nothing stretches or overlaps.
