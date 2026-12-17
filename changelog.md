@@ -1,4 +1,4 @@
-# v1.1.0 TEST
+# v1.1.0
 
 Everything since the first release (the changes below build on 1.0.0).
 

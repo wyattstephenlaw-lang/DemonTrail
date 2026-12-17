@@ -388,7 +388,7 @@ namespace {
             }
 
             auto version = CCLabelBMFont::create(
-                "Level Trails 1.1.0 TEST", "chatFont.fnt");
+                "Level Trails 1.1.0", "chatFont.fnt");
             version->setScale(0.55f);
             version->setOpacity(150);
             version->setPosition({size.width / 2.f, 10.f});
