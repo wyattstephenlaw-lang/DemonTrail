@@ -8,6 +8,8 @@ Everything since the first release (the changes below build on 1.0.0).
 - **Replay rank-up** button on the Rank page.
 - **Settings reorganised** into Trails, Map look and Celebrations.
 - Locked levels can no longer be right-clicked or held.
+- **2-player levels can now be chosen as the goal of a Custom Trail.** They are still never picked for the levels on the way.
+- New icon for the similar-levels button.
 - **Custom Trail has a real "Choose" screen:** search by name or ID, or browse by stars or demon tier, and pick the goal without leaving the mod.
 - **Similar levels:** a new Yin Yang button on level pages (above Startpos) lists levels that play like it and are about as hard.
 - **Medals** change shape as your rank rises, and the number inside is your tier. Main screen tiles no longer have captions.

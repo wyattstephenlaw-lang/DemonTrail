@@ -22,11 +22,11 @@ Trail levels, and any demon you look up, get a **Startpos** button on the level 
 ## Good to know
 
 - Needs an internet connection the first time. Ratings come from GDDL. The downloaded list is kept for a few days, and if a download ever fails, the saved copy (or GDDL Integration's own list) is used.
-- Platformers, 2-player levels and auto levels are left out: only classic, rated levels count.
+- Platformers and auto levels are left out. 2-player levels can be the goal of a Custom Trail, but are never picked as the levels on the way.
 - Levels with stars (Easy to Insane) are used for the early part of a trail. They come from Geometry Dash's own "most liked" search, so they are the best-liked rated levels.
 - Your level leans on your ten hardest beaten levels (the hardest counts the most), so lots of easy levels can't drag it down.
 - Demons need a GDDL rating to be used.
-- 2-player levels are left out of trails .
+- 2-player levels are never picked for the path, only as the Custom Trail goal you choose.
 - **Tier ups:** your tier is the main thing on the Level Trails screen. When you beat a rated level and leave it, a popup tells you if that moved you up a tier. Unrated demons don't count.
 - **Similar levels:** on any level page, the **Yin Yang** button lists levels that play like it and are about as hard. For demons it uses GDDL skill tags (Wave, Timings, Flow...); for star levels it lists the same difficulty and length.
 - **Medals:** the medal changes shape as your rank rises, from a plain disc to a many-pointed star. The number inside it is your tier.

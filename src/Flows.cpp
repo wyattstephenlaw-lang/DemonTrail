@@ -348,10 +348,7 @@ void flows::customFromText(std::string text, int length, Done done) {
                 done(failure("That's a platformer. Trails only use classic levels."));
                 return;
             }
-            if (g.twoPlayer) {
-                done(failure("That's a 2-player level. Trails only use 1-player levels."));
-                return;
-            }
+            // 2-player levels are fine as the goal of a Custom Trail (the levels on the way are always 1-player)
             double rating;
             if (g.demon) {
                 if (!onSheet) {

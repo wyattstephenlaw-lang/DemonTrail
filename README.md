@@ -21,7 +21,7 @@ Hover a stop on the map (PC) or tap it (Android) to see its name; click to open 
 - **The first time you press Trail**, the mod downloads the GDDL ratings list once (the same public spreadsheet GDDL Integration uses), matches it against every level your save says you completed, then asks Geometry Dash about the matches (ten at a time) to drop platformers. A loading screen shows each step. The answers are saved, so later it only checks new levels. If the download fails it falls back to its saved copy, then to GDDL Integration's own saved list.
 - **Your level** is a weighted average of your ten hardest rated levels (the hardest counts the most; demons count above every star level), so lots of easy levels don't inflate it.
 - **Trails** split the climb from your level to the target into evenly spaced rating steps and pick a popular classic demon near each step.
-- Platformers, 2-player levels and auto levels are left out.
+- Platformers and auto levels are left out. 2-player levels can be a Custom Trail goal, but are never picked for the path.
 
 ## Limits
 
